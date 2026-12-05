@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://ski.vegas/sitemap.xml
