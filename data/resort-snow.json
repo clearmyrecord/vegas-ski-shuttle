@@ -1,7 +1,7 @@
 {
   "brian": {
     "source": "https://www.brianhead.com/weather-conditions-webcams/",
-    "checked_at": "2026-12-05T18:19:58+00:00",
+    "checked_at": "2026-12-06T00:27:01+00:00",
     "verified": true,
     "snowfall_24h_inches": 10.0,
     "snowfall_48h_inches": 12.0,
@@ -14,7 +14,7 @@
   },
   "snowbowl": {
     "source": "https://www.snowbowl.ski/the-mountain/weather-conditions-webcams/",
-    "checked_at": "2026-12-05T18:19:58+00:00",
+    "checked_at": "2026-12-06T00:27:01+00:00",
     "verified": true,
     "snowfall_24h_inches": 7.0,
     "snowfall_48h_inches": 7.0,
