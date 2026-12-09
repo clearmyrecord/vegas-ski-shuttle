@@ -1,11 +1,11 @@
 {
   "source": "https://www.leecanyonlv.com/weather/",
-  "checked_at": "2026-12-08T18:36:25+00:00",
+  "checked_at": "2026-12-09T11:32:04+00:00",
   "season": "Fall mountain-bike operations",
   "lifts_open": 5,
   "lifts_total": 7,
   "trails_open": 22,
-  "trails_total": 35,
+  "trails_total": 34,
   "ski_base_inches": null,
   "snowfall_24h_inches": null,
   "note": "Mountain-bike lift/trail operations, not winter skiing. Snow depth and 24-hour snowfall unavailable from a verified feed."
