@@ -79,6 +79,7 @@ function validateBooking(){
 bookingForm.addEventListener('submit', e => {
  e.preventDefault();
  if(!validateBooking())return;
+ if (typeof window.skiAnalyticsTrack === 'function') window.skiAnalyticsTrack('booking_request_prepared');
  const subject = `Vegas Ski Shuttle availability request — ${$('destination').value} — ${$('tripDate').value}`;
  const href = `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(getRequestText())}`;
  feedback.textContent = 'Your email app should open with a prefilled request. Please send the email to finish your inquiry. No reservation has been confirmed.';
