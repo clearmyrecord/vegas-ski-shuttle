@@ -1,0 +1,43 @@
+# Ski.Vegas Mountain Dispatch — pilot
+
+A separate, functional web app for scheduled shuttle operations. This directory is intentionally isolated from the public booking site: there are no changes to the existing website, URLs, payments, or DNS.
+
+## Run/test locally
+
+Requires Node.js 24+ (uses native SQLite, no external npm dependencies).
+From this directory:
+
+```sh
+npm test
+export ADMIN_EMAIL="your-admin-email@example.com"
+read -rs ADMIN_PASSWORD
+export ADMIN_PASSWORD
+npm start
+```
+
+Use a strong unique password (minimum 12 characters). Hosted staging requires a separate 24+ character PILOT_ACCESS_CODE for **new account registration only**. The login page is public but authenticated APIs remain protected; only invited testers should have the invitation code. Existing users and the admin sign in once with their own email and password. No browser HTTP Basic prompt. /api/health is intentionally unauthenticated and returns no account or location data. The bootstrap account is created only on first database initialization; do not commit credentials. Open http://localhost:3000. In hosted environments use HTTPS and COOKIE_SECURE=true. Set DB_PATH to an absolute path on durable storage. Use PORT supplied by the host.
+
+## Walkthrough
+
+1. Admin signs in, creates a future trip specifying pickup, destination, driver seat capacity, price quote and departure/return times.
+2. Drivers register with contact details, vehicle and passenger seat capacity. Only the admin can approve. Verify actual driver license, screening, vehicle, commercial insurance and operating authority **outside the app** first; approval is not a compliance check.
+3. Admin sends an assignment to an approved driver with sufficient capacity. The app rejects overlapping pending or accepted assignments. The driver refreshes the portal and accepts or declines. Dispatch refreshes to see the response and can reoffer a declined trip or assign another driver.
+4. Passengers register and request one or more seats; pending requests reserve those seats. Admin confirms requests after the driver accepts, or cancels requests. The app never charges a payment and never sends external mail.
+5. An assigned driver starts the ride after accepting and having a confirmed passenger. Unconfirmed requests are cancelled on start. Driver explicitly opts into sharing, grants device permission, and sends fresh GPS readings about every five seconds when available. Only dispatch, that driver and confirmed passengers on that specific ride can view the latest location. Drivers may stop sharing, and completion or cancellation deletes location data. Stale positions disappear from the UI and API after two minutes. Unassigned drivers and other passengers cannot retrieve the location.
+6. Optional street mapping uses OpenStreetMap tiles only after clicking Load street map; without it the position plot is first-party. Tile requests use the visible viewport only, valid referrer and browser caching; failed tiles shut down the street map for the page session without retrying automatically, leaving GPS position and an external map link available. See https://operations.osmfoundation.org/policies/tiles/. This is a position display, not turn-by-turn navigation or a road-based ETA. Production maps must use a suitable commercial or hosted tile provider, subject to its terms and privacy review.
+
+All accounts, sessions (hashed tokens), trips and bookings are server-side in SQLite, not browser storage. Only the latest location is saved; there is no route history. Device GPS can be unavailable, inaccurate, spoofed, interrupted, or stale. The open browser must receive permission and remain active. This pilot does not implement reliable native background tracking, phone-screen-lock operation, geofencing, or automatic emergency response. Do not ask drivers to interact with the phone while driving. Passenger access is web-based.
+
+## Tests
+
+`npm test` exercises the HTTP API, access controls, driver approval, assignment acceptance/decline and permissions, overlapping assignments, seat availability, confirmed bookings, GPS consent, authorization, stopping and completing sharing, and on-disk persistence across restart. Test coordinates and accounts are synthetic. No real passenger data, financial transactions or dispatch messages are used.
+
+## Staging deployment checklist
+
+- Run this directory as a separate Node web service, not the existing static website. On Render: use repository branch with root directory ski-platform, Node 24+, start command npm start. Set ADMIN_EMAIL, ADMIN_PASSWORD, PILOT_ACCESS_CODE, and COOKIE_SECURE=true. On a free Render service the SQLite database uses ephemeral storage; use only synthetic pilot data because restart/redeploy or idle spin-down may reset it. A paid service with DB_PATH on a persistent disk is needed for durable SQLite storage. Use the registration invitation code and individual sign-ins to restrict access, and never use this pilot for real bookings.
+- SQLite is a deliberate single-instance pilot database, not a multi-instance production architecture. Before scale, migrate to a dedicated PostgreSQL/Supabase database with tested migrations, backups, RLS/API authorization, and realtime location updates.
+- Complete independent review of authorization and security, rate limiting at the edge, session invalidation, email verification/account recovery, privacy and retention policy, operational audit logs, monitoring, alerting, backups, cross-device accessibility and mobile testing.
+- Implement Stripe Connect and payment confirmation, refunds, payout reconciliation, actual rates and fee policy only after operational and financial approval. Integrate approved messaging and native driver app (iOS/Android background location, explicit permissions and offline handling) in later phases.
+- Confirm transportation regulatory authority (including interstate routes if applicable), independent driver/employee/legal model, commercial insurance, credential screening and resort pickup agreements before accepting commercial trips. Do not launch commercial service on this pilot.
+
+No live deployment, public app activation, payment processing, or changes to the production site are part of this branch.
