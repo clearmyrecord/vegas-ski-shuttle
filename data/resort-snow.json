@@ -1,20 +1,20 @@
 {
   "brian": {
     "source": "https://www.brianhead.com/weather-conditions-webcams/",
-    "checked_at": "2026-12-17T10:20:43+00:00",
+    "checked_at": "2026-12-17T17:59:48+00:00",
     "verified": true,
     "snowfall_24h_inches": 0.0,
     "snowfall_48h_inches": 0.0,
     "snowfall_72h_inches": null,
     "snowfall_7day_inches": 0.0,
-    "base_depth_inches": 28.0,
+    "base_depth_inches": 27.0,
     "season_total_inches": 74.0,
     "lifts_open": null,
     "lifts_total": null
   },
   "snowbowl": {
     "source": "https://www.snowbowl.ski/the-mountain/weather-conditions-webcams/",
-    "checked_at": "2026-12-17T10:20:44+00:00",
+    "checked_at": "2026-12-17T17:59:49+00:00",
     "verified": true,
     "snowfall_24h_inches": 0.0,
     "snowfall_48h_inches": 0.0,
