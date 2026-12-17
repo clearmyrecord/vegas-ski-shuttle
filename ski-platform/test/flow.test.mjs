@@ -45,7 +45,10 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  await call('/bookings/'+b+'/status',{cookie:admin,body:{status:'confirmed'}});
  await call('/trips/'+t+'/status',{cookie:otherDriver,body:{status:'active'},status:403});
  await call('/trips/'+t+'/sharing',{cookie:driver,body:{enabled:true,consent:true},status:409});
+ await call('/gps-test/sharing',{cookie:driver,body:{enabled:true,consent:true}});
  await call('/trips/'+t+'/status',{cookie:driver,body:{status:'active'}});
+ assert.equal((await call('/gps-test/'+d.user.id+'/location',{cookie:admin})).json.active,false);
+ await call('/gps-test/sharing',{cookie:driver,body:{enabled:true,consent:true},status:409});
  await call('/trips/'+t+'/sharing',{cookie:driver,body:{enabled:true},status:409});
  await call('/trips/'+t+'/location',{cookie:driver,body:{lat:36,lon:-115,accuracy:12},status:403});
  await call('/trips/'+t+'/sharing',{cookie:driver,body:{enabled:true,consent:true}});
@@ -94,4 +97,44 @@ test('single branded login, invitation-only registration and protected API',asyn
  const cookie=login.headers.get('set-cookie').split(';')[0];
  assert.equal((await fetch(base+'/api/dashboard',{headers:{Cookie:cookie}})).status,200);
  }finally{await new Promise(r=>server.close(r));}
+});
+
+test('standalone GPS test needs driver approval and consent, isolates access, expires without trip or reservations',async()=>{
+ const server=createApp({dbPath:':memory:',adminEmail:'dispatch@example.test',adminPassword:'TestOnlyPass!12345'});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const url='http://127.0.0.1:'+server.address().port;
+ const call=async(path,cookie,body,status=200)=>{
+  const headers={};if(cookie)headers.Cookie=cookie;if(body!==undefined)headers['Content-Type']='application/json';
+  const res=await fetch(url+'/api'+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body)});
+  const payload=await res.json();assert.equal(res.status,status,JSON.stringify(payload));return {payload,cookie:res.headers.get('set-cookie')?.split(';')[0]};
+ };
+ const register=(name,role)=>call('/register','',{name,email:name+'@example.test',password:'TestOnlyPass!12345',role,phone:'555-0100',vehicle:'Test vehicle',capacity:4});
+ const actualNow=Date.now;
+ try{
+  const admin=(await call('/login','',{email:'dispatch@example.test',password:'TestOnlyPass!12345'})).cookie;
+  const d=await register('testdriver','driver'),other=await register('otherdriver','driver'),passenger=await register('passenger','passenger'),driverId=d.payload.user.id;
+  const sharing='/gps-test/sharing',location='/gps-test/location',read='/gps-test/'+driverId+'/location';
+  await call(sharing,d.cookie,{enabled:true,consent:true},403);
+  await call('/admin/drivers/'+driverId+'/approval',admin,{approved:true});
+  await call('/admin/drivers/'+other.payload.user.id+'/approval',admin,{approved:true});
+  await call(sharing,d.cookie,{enabled:true},400);
+  await call(sharing,passenger.cookie,{enabled:true,consent:true},403);
+  const start=await call(sharing,d.cookie,{enabled:true,consent:true});
+  assert.ok(start.payload.expires-Date.now()<=900000&&start.payload.expires>Date.now());
+  await call(location,d.cookie,{lat:999,lon:0,accuracy:10},400);
+  await call(location,d.cookie,{lat:36.1,lon:-115.2,accuracy:15});
+  const gps=(await call(read,admin)).payload;assert.equal(gps.location.lat,36.1);assert.equal(gps.active,true);
+  assert.equal((await call(read,d.cookie)).payload.location.lon,-115.2);
+  await call(read,other.cookie,undefined,403);await call(read,passenger.cookie,undefined,403);
+  const dashboard=(await call('/dashboard',admin)).payload;assert.equal(dashboard.trips.length,0);assert.equal(dashboard.bookings.length,0);assert.equal(dashboard.gpsTests[0].id,'test:'+driverId);
+  assert.equal((await call('/gps-test/active',admin)).payload.gpsTests.length,1);
+  await call('/gps-test/active',passenger.cookie,undefined,403);
+  await call(sharing,d.cookie,{enabled:false});assert.deepEqual((await call(read,admin)).payload,{location:null,active:false});
+  await call(location,d.cookie,{lat:36.1,lon:-115.2,accuracy:15},403);
+  await call(sharing,d.cookie,{enabled:true,consent:true});await call(location,d.cookie,{lat:36.1,lon:-115.2,accuracy:15});
+  Date.now=()=>actualNow()+16*60*1000;
+  assert.deepEqual((await call(read,admin)).payload,{location:null,active:false});
+  await call(location,d.cookie,{lat:36.1,lon:-115.2,accuracy:15},403);
+  assert.equal((await call('/gps-test/active',admin)).payload.gpsTests.length,0);
+ }finally{Date.now=actualNow;await new Promise(r=>server.close(r));}
 });
