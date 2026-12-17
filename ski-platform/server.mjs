@@ -24,12 +24,18 @@ export function createApp(opts={}) {
  db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('passenger','driver','admin')), phone TEXT NOT NULL DEFAULT '', vehicle TEXT NOT NULL DEFAULT '', capacity INTEGER NOT NULL DEFAULT 0, approved INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, destination TEXT NOT NULL,pickup TEXT NOT NULL, departure TEXT NOT NULL, return_time TEXT NOT NULL, capacity INTEGER NOT NULL, price INTEGER NOT NULL, driver_id TEXT REFERENCES users(id), status TEXT NOT NULL DEFAULT 'scheduled',created TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, destination TEXT NOT NULL,pickup TEXT NOT NULL, departure TEXT NOT NULL, return_time TEXT NOT NULL, capacity INTEGER NOT NULL, price INTEGER NOT NULL, driver_id TEXT REFERENCES users(id), assignment_status TEXT NOT NULL DEFAULT 'unassigned' CHECK(assignment_status IN ('unassigned','pending','accepted','declined')), status TEXT NOT NULL DEFAULT 'scheduled',created TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, trip_id TEXT NOT NULL REFERENCES trips(id), passenger_id TEXT NOT NULL REFERENCES users(id), seats INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'requested',created TEXT NOT NULL, UNIQUE(trip_id,passenger_id));
  CREATE TABLE IF NOT EXISTS tracking(trip_id TEXT PRIMARY KEY REFERENCES trips(id),driver_id TEXT NOT NULL REFERENCES users(id), sharing INTEGER NOT NULL DEFAULT 0, lat REAL, lon REAL, accuracy REAL, updated TEXT);
  CREATE TABLE IF NOT EXISTS gps_tests(driver_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,started TEXT NOT NULL,expires INTEGER NOT NULL,lat REAL,lon REAL,accuracy REAL,updated TEXT);
  CREATE INDEX IF NOT EXISTS idx_booking_trip ON bookings(trip_id);
  CREATE INDEX IF NOT EXISTS idx_trip_driver ON trips(driver_id);`);
+ // Preserve existing trip history if this schema is used on a durable database later.
+ if(!db.prepare('PRAGMA table_info(trips)').all().some(c=>c.name==='assignment_status')){
+   db.exec("ALTER TABLE trips ADD COLUMN assignment_status TEXT NOT NULL DEFAULT 'unassigned' CHECK(assignment_status IN ('unassigned','pending','accepted','declined'))");
+   db.exec("UPDATE trips SET assignment_status=CASE WHEN driver_id IS NULL THEN 'unassigned' WHEN status IN ('active','completed') THEN 'accepted' WHEN status='scheduled' THEN 'pending' ELSE 'unassigned' END");
+ }
+
  const adminEmail=email(opts.adminEmail||process.env.ADMIN_EMAIL);
  const adminPassword=opts.adminPassword||process.env.ADMIN_PASSWORD||'';
  if(!db.prepare("SELECT 1 FROM users WHERE role='admin'").get()){
@@ -50,7 +56,7 @@ export function createApp(opts={}) {
  const body=async req=>{let b='';for await(const chunk of req){b+=chunk;if(b.length>16000)fail(413,'Request too large.');}try{return JSON.parse(b||'{}');}catch{fail(400,'Invalid JSON.');}};
  const trip=t=>db.prepare('SELECT * FROM trips WHERE id=?').get(t);
  const booked=t=>db.prepare("SELECT COALESCE(SUM(seats),0) AS n FROM bookings WHERE trip_id=? AND status IN ('requested','confirmed')").get(t).n;
- const tripView=(t,role)=>({...t,available:t.capacity-booked(t.id), driver:t.driver_id?(()=>{const u=getUser(t.driver_id);return {id:u.id,name:u.name,vehicle:u.vehicle,capacity:u.capacity};})():null});
+ const tripView=(t,role)=>({...t,available:t.capacity-booked(t.id), driver:t.driver_id&&(role!=='passenger'||t.assignment_status==='accepted')?(()=>{const u=getUser(t.driver_id);return {id:u.id,name:u.name,vehicle:u.vehicle,capacity:u.capacity};})():null});
  const clearTracking=t=>db.prepare('DELETE FROM tracking WHERE trip_id=?').run(t);
  const canTrack=(u,t)=>u.role==='admin'||(u.role==='driver'&&t.driver_id===u.id)||(u.role==='passenger'&&db.prepare("SELECT 1 FROM bookings WHERE trip_id=? AND passenger_id=? AND status='confirmed'").get(t.id,u.id));
  const loc=t=>{const r=db.prepare('SELECT lat,lon,accuracy,updated,sharing FROM tracking WHERE trip_id=?').get(t);if(!r||!r.sharing||r.lat===null||Date.now()-Date.parse(r.updated)>120000)return null;return {lat:r.lat,lon:r.lon,accuracy:r.accuracy,updated:r.updated};};
@@ -128,11 +134,11 @@ export function createApp(opts={}) {
       const gpsTests=db.prepare('SELECT * FROM gps_tests WHERE expires>? ORDER BY started DESC').all(Date.now()).map(testView);return send(res,200,{trips,drivers,bookings,gpsTests});
     }
     if(u.role==='driver'){
-      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),location:loc(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id)})):[];
+      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),location:loc(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:t.assignment_status==='accepted'?db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id):[]})):[];
       const gpsTest=u.approved?testRecord(u.id):null;return send(res,200,{trips,gpsTests:gpsTest?[testView(gpsTest)]:[]});
     }
     const trips=db.prepare("SELECT * FROM trips WHERE status='scheduled' AND departure>? ORDER BY departure").all(now()).map(t=>tripView(t,u.role));
-    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.price FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,location:b.status==='confirmed'?loc(b.trip_id):null}));
+    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.assignment_status,t.price FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id&&b.assignment_status==='accepted'?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,location:b.status==='confirmed'?loc(b.trip_id):null}));
     return send(res,200,{trips,bookings});
   }
   if(method==='POST'&&path==='/api/admin/trips'){
@@ -143,15 +149,25 @@ export function createApp(opts={}) {
   let m;
   if(method==='POST'&&(m=path.match(/^\/api\/admin\/drivers\/([^/]+)\/approval$/))){
     claim(req,'admin');const d=getUser(m[1]),b=await body(req);if(!d||d.role!=='driver')fail(404,'Driver not found.');if(typeof b.approved!=='boolean')fail(400,'Approval must be true or false.');
-    if(b.approved!==true&&db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status IN ('scheduled','active')").get(d.id))fail(409,'Reassign scheduled rides and finish active rides first.');
+    if(b.approved!==true&&db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status IN ('scheduled','active') AND assignment_status IN ('pending','accepted')").get(d.id))fail(409,'Reassign scheduled rides and finish active rides first.');
     db.prepare('UPDATE users SET approved=? WHERE id=?').run(b.approved?1:0,d.id);if(!b.approved)db.prepare('DELETE FROM gps_tests WHERE driver_id=?').run(d.id);return send(res,200,{ok:true});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/admin\/trips\/([^/]+)\/assign$/))){
-    claim(req,'admin');const t=requireTrip(m[1]),b=await body(req);if(t.status!=='scheduled')fail(409,'Only scheduled trips can be reassigned.');
-    if(!b.driver_id){db.prepare('UPDATE trips SET driver_id=NULL WHERE id=?').run(t.id);clearTracking(t.id);return send(res,200,{ok:true});}
+    claim(req,'admin');const b=await body(req),t=requireTrip(m[1]);if(t.status!=='scheduled')fail(409,'Only scheduled trips can be reassigned.');
+    if(!b.driver_id){db.prepare("UPDATE trips SET driver_id=NULL,assignment_status='unassigned' WHERE id=?").run(t.id);clearTracking(t.id);return send(res,200,{ok:true});}
     const d=getUser(b.driver_id);if(!d||d.role!=='driver'||!d.approved||d.capacity<t.capacity)fail(400,'Choose an approved driver with enough seats.');
-    if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND id<>? AND status IN ('scheduled','active') AND departure<? AND return_time>?").get(d.id,t.id,t.return_time,t.departure))fail(409,'Driver has an overlapping trip.');
-    db.prepare('UPDATE trips SET driver_id=? WHERE id=?').run(d.id,t.id);clearTracking(t.id);return send(res,200,{ok:true});
+    if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND id<>? AND status IN ('scheduled','active') AND assignment_status IN ('pending','accepted') AND departure<? AND return_time>?").get(d.id,t.id,t.return_time,t.departure))fail(409,'Driver has an overlapping trip.');
+    if(t.driver_id===d.id&&['pending','accepted'].includes(t.assignment_status))return send(res,200,{ok:true,assignment_status:t.assignment_status});
+    db.prepare("UPDATE trips SET driver_id=?,assignment_status='pending' WHERE id=?").run(d.id,t.id);clearTracking(t.id);return send(res,200,{ok:true,assignment_status:'pending'});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/assignment-response$/))){
+    claim(req,'driver');const b=await body(req),t=requireTrip(m[1]);
+    if(!getUser(u.id)?.approved||t.driver_id!==u.id)fail(403,'Only the assigned approved driver can respond.');
+    if(t.status!=='scheduled'||t.assignment_status!=='pending')fail(409,'This assignment is not awaiting a response.');
+    if(!['accepted','declined'].includes(b.response))fail(400,'Accept or decline the assignment.');
+    if(b.response==='accepted'&&Date.parse(t.return_time)<=Date.now())fail(409,'This trip has already ended.');
+    db.prepare('UPDATE trips SET assignment_status=? WHERE id=?').run(b.response,t.id);
+    return send(res,200,{ok:true,assignment_status:b.response});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/book$/))){
     claim(req,'passenger');const t=requireTrip(m[1]),b=await body(req),seats=Number(b.seats);
@@ -166,7 +182,7 @@ export function createApp(opts={}) {
   if(method==='POST'&&(m=path.match(/^\/api\/bookings\/([^/]+)\/status$/))){
     const b=await body(req),r=db.prepare('SELECT * FROM bookings WHERE id=?').get(m[1]);if(!r)fail(404,'Booking not found.');
     const t=requireTrip(r.trip_id);if(t.status!=='scheduled')fail(409,'Trip is no longer scheduled.');
-    if(b.status==='confirmed'){claim(req,'admin');if(r.status!=='requested'||!t.driver_id)fail(409,'Assign a driver first; only requests can be confirmed.');}
+    if(b.status==='confirmed'){claim(req,'admin');if(r.status!=='requested'||!t.driver_id||t.assignment_status!=='accepted')fail(409,'The assigned driver must accept before reservations can be confirmed.');}
     else if(b.status==='cancelled'){if(u.role!=='admin'&&(u.role!=='passenger'||u.id!==r.passenger_id))fail(403,'Access denied.');if(!['requested','confirmed'].includes(r.status))fail(409,'Booking already closed.');}
     else fail(400,'Invalid booking status.');
     db.prepare('UPDATE bookings SET status=? WHERE id=?').run(b.status,r.id);return send(res,200,{ok:true});
@@ -174,6 +190,7 @@ export function createApp(opts={}) {
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/status$/))){
     const t=requireTrip(m[1]),b=await body(req);if(u.role!=='admin'&&!(u.role==='driver'&&u.approved&&t.driver_id===u.id))fail(403,'Access denied.');
     if(b.status==='active'&&t.status==='scheduled'&&t.driver_id&&u.role==='driver'){
+      if(t.assignment_status!=='accepted')fail(409,'Accept this assignment before starting the trip.');
       if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status='active' AND id<>?").get(u.id,t.id))fail(409,'Finish your active ride first.');
       if(!db.prepare("SELECT 1 FROM bookings WHERE trip_id=? AND status='confirmed'").get(t.id))fail(409,'Confirm passengers before starting a trip.');
       db.prepare("UPDATE bookings SET status='cancelled' WHERE trip_id=? AND status='requested'").run(t.id);db.prepare('DELETE FROM gps_tests WHERE driver_id=?').run(u.id);
