@@ -36,6 +36,17 @@ export function createApp(opts={}) {
    db.prepare("INSERT INTO users(id,name,email,password,role,approved,created)VALUES(?,?,?,?, 'admin',1,?)").run(id(),'Dispatch manager',adminEmail,pwHash(adminPassword),now());
  }
  const getUser = uid=>db.prepare("SELECT id,name,email,role,phone,vehicle,capacity,approved,created FROM users WHERE id=?").get(uid);
+ const accessCode=opts.accessCode||process.env.PILOT_ACCESS_CODE||'';
+ if(process.env.COOKIE_SECURE==='true'&&accessCode.length<24) throw Error('Secure staging requires PILOT_ACCESS_CODE (24+ characters).');
+ const pilotAuthorized=req=>{
+   if(!accessCode)return true;
+   const prefix='Basic ';
+   const header=req.headers.authorization||'';
+   if(!header.startsWith(prefix))return false;
+   try {const decoded=Buffer.from(header.slice(prefix.length),'base64').toString('utf8');
+     return timingSafeEqual(Buffer.from(hash(decoded),'hex'),Buffer.from(hash('pilot:'+accessCode),'hex'));
+   }catch{return false;}
+ };
  const sessions = new Map();
  const cookie=(token,clear=false)=>`ski_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear?0:604800}${opts.secure||process.env.COOKIE_SECURE==='true'?'; Secure':''}`;
  const getSession=req=>{const s=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ski_session='));return s?s.slice(12):'';};
@@ -55,6 +66,9 @@ export function createApp(opts={}) {
  const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,'http://localhost'), path=url.pathname, method=req.method;
+  res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
+  if(method==='GET'&&path==='/api/health'){db.prepare('SELECT 1').get();return send(res,200,{ok:true,mode:'staging'});}
+  if(!pilotAuthorized(req)){return res.writeHead(401,{'WWW-Authenticate':'Basic realm="Ski.Vegas pilot"','Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}).end('Invited testers only.');}
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(!path.startsWith('/api/')){
@@ -67,7 +81,6 @@ export function createApp(opts={}) {
     if(req.headers.origin){const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)fail(403,'Cross-site request rejected.');}
     if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON required.');
   }
-  if(method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'staging'});
   if(method==='GET'&&path==='/api/me')return send(res,200,{user:auth(req)});
   if(method==='POST'&&path==='/api/register'){
     const b=await body(req), e=email(b.email), p=b.password, name=clean(b.name), role=b.role;
@@ -166,4 +179,4 @@ export function createApp(opts={}) {
  return server;
 }
 
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){const port=Number(process.env.PORT||3000);const server=createApp();server.listen(port,'0.0.0.0',()=>console.log('Ski.Vegas dispatch listening on '+port));}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){const port=Number(process.env.PORT||3000);const server=createApp();server.listen(port,'0.0.0.0',()=>console.log('Ski.Vegas dispatch listening on '+port));process.on('SIGTERM',()=>server.close(()=>process.exit(0)));process.on('SIGINT',()=>server.close(()=>process.exit(0)));}

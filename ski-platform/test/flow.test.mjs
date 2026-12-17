@@ -70,3 +70,19 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  assert.equal((await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t).status,'completed');
  }finally{await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });
+
+test('hosted pilot gate protects UI, API, and allows a minimal health check',async()=>{
+ const accessCode='TestAccessOnlyCode123456789';
+ const server=createApp({dbPath:':memory:',adminEmail:'admin@example.test',adminPassword:'TestOnlyPass!12345',accessCode});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+ const health=await fetch(base+'/api/health');
+ assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,mode:'staging'});
+ const page=await fetch(base);assert.equal(page.status,401);assert.match(page.headers.get('www-authenticate'),/Basic/);
+ assert.equal((await fetch(base+'/api/me')).status,401);
+ const headers={Authorization:'Basic '+Buffer.from('pilot:'+accessCode).toString('base64')};
+ assert.equal((await fetch(base,{headers})).status,200);
+ assert.equal((await fetch(base+'/api/me',{headers})).status,200);
+ }finally{await new Promise(r=>server.close(r));}
+});
