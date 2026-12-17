@@ -5,6 +5,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
+// Keep test instances isolated from hosted runtime credentials, cookies and database.
+for (const key of ['ADMIN_EMAIL','ADMIN_PASSWORD','PILOT_ACCESS_CODE','COOKIE_SECURE','DB_PATH']) delete process.env[key];
+
 test('pilot workflow, role isolation, capacity, GPS consent and durable database',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'ski-pilot-')), dbPath=join(dir,'data.sqlite');
  let server=createApp({dbPath,adminEmail:'dispatch@example.test',adminPassword:'TestOnlyPass!12345'});
