@@ -83,7 +83,7 @@ test('single branded login, invitation-only registration and protected API',asyn
  try{
  const health=await fetch(base+'/api/health');
  assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,mode:'staging'});
- const page=await fetch(base);assert.equal(page.status,200);assert.equal(page.headers.get('www-authenticate'),null);assert.match(await page.text(),/Mountain Dispatch/);
+ const page=await fetch(base);assert.equal(page.status,200);assert.equal(page.headers.get('www-authenticate'),null);assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');assert.match(page.headers.get('content-security-policy'),/connect-src 'self' https:\/\/tile\.openstreetmap\.org/);assert.match(await page.text(),/Mountain Dispatch/);
  const me=await fetch(base+'/api/me');assert.deepEqual(await me.json(),{user:null,invitationRequired:true});
  assert.equal((await fetch(base+'/api/dashboard')).status,401);
  const applicant={name:'Pilot tester',email:'new@example.test',password:'TestOnlyPass!12345',role:'passenger',phone:'555-0101'};

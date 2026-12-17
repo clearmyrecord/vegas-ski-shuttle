@@ -1,5 +1,5 @@
 const main = document.querySelector('#main'), logout = document.querySelector('#logout'), toast = document.querySelector('#toast');
-let user, data, invitationRequired=false, tab='login', role='passenger', tracking=null, timer=null, mapTrip=null, tiles=false, displayLocation=null, refreshTimer=null;
+let user, data, invitationRequired=false, tab='login', role='passenger', tracking=null, timer=null, mapTrip=null, tiles=false, displayLocation=null, refreshTimer=null, tileState=null, tileFailure=null;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const date=v=>new Date(v).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PT';
@@ -16,7 +16,7 @@ function showAuth(){logout.hidden=true;main.innerHTML=`<div class="auth"><div cl
 const welcome=(label,title,subtitle)=>`<div class="welcome"><div><div class="eyebrow">${label}</div><h1>${title}</h1><p>${subtitle}</p></div>${btn('Refresh','refresh')}</div>`;
 function tripDetails(t){return `<div class="trip-details"><div><strong>Pickup:</strong> ${esc(t.pickup)}</div><div><strong>Depart:</strong> ${date(t.departure)} · <strong>Return:</strong> ${date(t.return_time)}</div><div><strong>Seats:</strong> ${t.capacity-t.available}/${t.capacity} requested or confirmed · ${money(t.price)}/seat (quote)</div></div>`;}
 function tripTitle(t){return `<div class="trip-title"><div><h3>${esc(t.destination)}</h3><p class="sub">${t.driver?'Driver: '+esc(t.driver.name)+' · '+esc(t.driver.vehicle):'Awaiting driver assignment'}</p></div>${tag(t.status)}</div>`;}
-function mapPanel(items){if(!items.some(t=>t.id===mapTrip))mapTrip=items[0]?.id||null;return panel('Live tracking','Only authorized active-trip participants can view a driver’s latest GPS position.',`<div class="map-tools"><select id="map-trip" aria-label="Tracked trip">${items.length?items.map(t=>`<option value="${esc(t.id)}" ${t.id===mapTrip?'selected':''}>${esc(t.destination)} · ${date(t.departure)}</option>`).join(''):'<option>No trackable trips</option>'}</select>${btn(tiles?'Hide street map':'Load street map','tiles','','outline')}</div><div class="map" id="map"><div class="map-overlay">Waiting for active location…</div></div><div id="map-meta" class="map-meta"></div><p class="hint">Street map is optional and sends map tile requests to OpenStreetMap. Location is shown only when fresh; coverage varies in the mountains.</p>`);}
+function mapPanel(items){if(!items.some(t=>t.id===mapTrip))mapTrip=items[0]?.id||null;return panel('Live tracking','Only authorized active-trip participants can view a driver’s latest GPS position.',`<div class="map-tools"><select id="map-trip" aria-label="Tracked trip">${items.length?items.map(t=>`<option value="${esc(t.id)}" ${t.id===mapTrip?'selected':''}>${esc(t.destination)} · ${date(t.departure)}</option>`).join(''):'<option>No trackable trips</option>'}</select>${btn(tiles?'Hide street map':tileFailure?'Street map unavailable':'Load street map','tiles','','outline')}</div><div class="map" id="map"><div class="map-overlay">Waiting for active location…</div></div><div id="map-meta" class="map-meta"></div><p class="hint">Optional street maps send approximate viewport tile requests to OpenStreetMap. Your GPS position remains available if tiles fail. Map coverage varies. <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">Report map issue</a> · <a href="mailto:booking@ski.vegas">Contact Ski.Vegas</a>.</p>`);}
 const tripForm=()=>`<form id="trip-form" class="form"><label class="field">Destination<select name="destination"><option>Lee Canyon</option><option>Brian Head</option><option>Arizona Snowbowl</option></select></label>${f('Pickup location','pickup','text','placeholder="Hotel or designated meeting point"')}<div class="fields">${f('Departure (your device time zone)','departure','datetime-local')}${f('Return departure (device time zone)','return_time','datetime-local')}${f('Passenger capacity','capacity','number','min="1" max="30" value="4"')}${f('Quoted price per seat ($)','dollars','number','min="0" max="10000" step=".01" value="150"')}</div><button type="submit">Create scheduled trip</button><p class="hint">Quote only. No payment taken or notifications sent.</p></form>`;
 function adminView(){const trips=data.trips, drivers=data.drivers, bookings=data.bookings;
 const cards=trips.length?trips.map(t=>`<article class="trip">${tripTitle(t)}${tripDetails(t)}${t.status==='scheduled'?`<div class="row"><select aria-label="Assign driver" id="driver-${esc(t.id)}"><option value="">Unassigned</option>${drivers.filter(d=>d.approved&&d.capacity>=t.capacity).map(d=>`<option value="${esc(d.id)}" ${t.driver_id===d.id?'selected':''}>${esc(d.name)} · ${d.capacity} seats</option>`).join('')}</select>${btn('Assign','assign',t.id,'')}${btn('Cancel','cancel-trip',t.id,'danger')}</div>`:t.status==='active'?btn('End trip','complete-trip',t.id,'outline'):''}</article>`).join(''):empty('Create your first scheduled trip.');
@@ -33,13 +33,53 @@ main.innerHTML=welcome('Passenger portal','Find your next mountain ride','Reques
 async function load(){const me=await api('/me');user=me.user;invitationRequired=!!me.invitationRequired;if(!user){data=null;showAuth();return;}logout.hidden=false;data=await api('/dashboard');if(user.role==='admin')adminView();else if(user.role==='driver')driverView();else passengerView();await updateMap();}
 const destinations={'Lee Canyon':[36.303,-115.679],'Brian Head':[37.693,-112.849],'Arizona Snowbowl':[35.331,-111.710]};
 function merc(lat,lon,z){const n=256*Math.pow(2,z),r=Math.max(-85.05,Math.min(85.05,lat))*Math.PI/180;return [(lon+180)/360*n,(1-Math.asinh(Math.tan(r))/Math.PI)/2*n];}
-function drawMap(location,t){const map=$('#map'),meta=$('#map-meta');if(!map||!meta)return;map.replaceChildren();meta.replaceChildren();if(!location){map.innerHTML='<div class="map-overlay">No fresh driver location.<br>Location appears when the driver starts the trip and enables GPS.</div>';meta.textContent='GPS offline or awaiting a fresh update';return;}
-const pos=[location.lat,location.lon],dest=destinations[t?.destination],z=dest&&Math.hypot(pos[0]-dest[0],pos[1]-dest[1])>1?8:dest&&Math.hypot(pos[0]-dest[0],pos[1]-dest[1])>.18?10:13;
-const center=dest?[(pos[0]+dest[0])/2,(pos[1]+dest[1])/2]:pos;const coords=merc(...center,z),w=map.clientWidth,h=map.clientHeight,origin=[coords[0]-w/2,coords[1]-h/2];
-if(tiles){const minX=Math.floor(origin[0]/256),minY=Math.floor(origin[1]/256),maxX=Math.floor((origin[0]+w)/256),maxY=Math.floor((origin[1]+h)/256),bound=2**z;for(let x=minX;x<=maxX;x++)for(let y=minY;y<=maxY;y++){if(y<0||y>=bound)continue;const im=new Image();im.alt='';im.className='tile';im.src='https://tile.openstreetmap.org/'+z+'/'+((x%bound+bound)%bound)+'/'+y+'.png';im.style.left=x*256-origin[0]+'px';im.style.top=y*256-origin[1]+'px';im.referrerPolicy='no-referrer';map.append(im);}}
-for(const [p,label,cls] of [[pos,'Driver GPS',''],...(dest?[[dest,t.destination,'destination']]:[])]){const a=merc(...p,z),x=a[0]-origin[0],y=a[1]-origin[1];if(x<0||x>w||y<0||y>h)continue;for(const [className,txt] of [['pin '+cls,''],['pin-label',label]]){const el=document.createElement('div');el.className=className;el.textContent=txt;el.style.left=x+'px';el.style.top=y+'px';map.append(el);}}
-const key=document.createElement('div');key.className='map-key';if(tiles){const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.target='_blank';a.rel='noopener noreferrer';a.textContent='© OpenStreetMap contributors';key.append(a);}else key.textContent='GPS position plot · Street map off';map.append(key);
-const info=document.createElement('span');info.textContent='Updated '+new Date(location.updated).toLocaleTimeString()+' · accuracy ±'+Math.round(location.accuracy)+' m';meta.append(info);const link=document.createElement('a');link.href='https://www.openstreetmap.org/?mlat='+location.lat+'&mlon='+location.lon+'#map=15/'+location.lat+'/'+location.lon;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open map ↗';meta.append(link);}
+function releaseTile(entry){entry.controller.abort();if(entry.url)URL.revokeObjectURL(entry.url);entry.img?.remove();}
+function disposeTiles(){if(!tileState)return;for(const tile of tileState.entries.values())releaseTile(tile);tileState.layer.remove();tileState=null;}
+function tileButton(){const b=$('[data-action="tiles"]');if(!b)return;b.textContent=tiles?'Hide street map':tileFailure?'Street map unavailable':'Load street map';b.disabled=!!tileFailure;}
+function populateTiles(map,z,origin,w,h,onFailure){
+ if(!tileState||tileState.map!==map){disposeTiles();const layer=document.createElement('div');layer.className='tile-layer';map.prepend(layer);tileState={map,layer,entries:new Map()};}
+ const state=tileState,needed=new Map(),bound=2**z;
+ for(let x=Math.floor(origin[0]/256);x<=Math.floor((origin[0]+w-1)/256);x++)for(let y=Math.floor(origin[1]/256);y<=Math.floor((origin[1]+h-1)/256);y++){
+  if(y<0||y>=bound)continue;
+  const wrapped=(x%bound+bound)%bound,key=z+'/'+wrapped+'/'+y;needed.set(key,{left:x*256-origin[0],top:y*256-origin[1]});
+ }
+ for(const [k,entry] of state.entries)if(!needed.has(k)){releaseTile(entry);state.entries.delete(k);}
+ for(const [key,position] of needed){
+  let entry=state.entries.get(key);
+  if(!entry){
+   entry={controller:new AbortController(),img:null,url:null,position};
+   state.entries.set(key,entry);
+   // Only request tiles currently on-screen, use standard browser caching and a valid origin referrer.
+   fetch('https://tile.openstreetmap.org/'+key+'.png',{mode:'cors',credentials:'omit',cache:'default',referrerPolicy:'origin',signal:entry.controller.signal})
+    .then(async response=>{if(!response.ok)throw Error('Map tile HTTP '+response.status);if(!response.headers.get('content-type')?.startsWith('image/'))throw Error('Invalid map tile');return response.blob();})
+    .then(blob=>{if(tileState!==state||state.entries.get(key)!==entry||entry.controller.signal.aborted)return;const im=new Image();im.alt='';im.className='tile';entry.url=URL.createObjectURL(blob);entry.img=im;im.style.left=entry.position.left+'px';im.style.top=entry.position.top+'px';im.addEventListener('error',()=>{if(tileState===state&&state.entries.get(key)===entry)onFailure('Map image could not be loaded.');},{once:true});im.src=entry.url;state.layer.append(im);})
+    .catch(err=>{if(!entry.controller.signal.aborted&&tileState===state&&state.entries.get(key)===entry)onFailure(err.message);});
+  }
+  entry.position=position;
+  if(entry.img){entry.img.style.left=position.left+'px';entry.img.style.top=position.top+'px';}
+ }
+}
+function drawMap(location,t){
+ const map=$('#map'),meta=$('#map-meta');if(!map||!meta)return;meta.replaceChildren();
+ if(tileState&&tileState.map!==map)disposeTiles();
+ if(!location){disposeTiles();map.innerHTML='<div class="map-overlay">No fresh driver location.<br>Location appears when the driver starts the trip and enables GPS.</div>';meta.textContent='GPS offline or awaiting a fresh update';tileButton();return;}
+ for(const el of map.querySelectorAll('.pin,.pin-label,.map-key,.map-overlay'))el.remove();
+ const pos=[location.lat,location.lon],dest=destinations[t?.destination],points=[[pos,'Driver GPS',''],...(dest?[[dest,t.destination,'destination']]:[])],w=map.clientWidth,h=map.clientHeight;
+ const center=dest?[(pos[0]+dest[0])/2,(pos[1]+dest[1])/2]:pos;
+ let z=13,coords=merc(...center,z);
+ // Fit both the actual driver position and destination inside viewport, not just the midpoint.
+ while(z>3&&points.some(([p])=>{const xy=merc(...p,z);return Math.abs(xy[0]-coords[0])>Math.max(15,w/2-45)||Math.abs(xy[1]-coords[1])>Math.max(15,h/2-45);})){z--;coords=merc(...center,z);}
+ const origin=[coords[0]-w/2,coords[1]-h/2];
+ if(tiles&&!tileFailure){
+  populateTiles(map,z,origin,w,h,reason=>{
+   tileFailure=reason;tiles=false;disposeTiles();tileButton();drawMap(displayLocation||location,t);
+  });
+ }else disposeTiles();
+ for(const [p,label,cls] of points){const a=merc(...p,z),x=a[0]-origin[0],y=a[1]-origin[1];if(x<0||x>w||y<0||y>h)continue;for(const [className,txt] of [['pin '+cls,''],['pin-label',label]]){const el=document.createElement('div');el.className=className;el.textContent=txt;el.style.left=x+'px';el.style.top=y+'px';map.append(el);}}
+ const key=document.createElement('div');key.className='map-key';if(tiles&&!tileFailure){const a=document.createElement('a');a.href='https://www.openstreetmap.org/copyright';a.target='_blank';a.rel='noopener noreferrer';a.textContent='© OpenStreetMap contributors';key.append(a);}else key.textContent=tileFailure?'Street map unavailable · GPS plot remains live':'GPS position plot · Street map off';map.append(key);
+ const info=document.createElement('span');info.textContent='Updated '+new Date(location.updated).toLocaleTimeString()+' · accuracy ±'+Math.round(location.accuracy)+' m';meta.append(info);
+ const link=document.createElement('a');link.href='https://www.openstreetmap.org/?mlat='+location.lat+'&mlon='+location.lon+'#map=15/'+location.lat+'/'+location.lon;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open map ↗';meta.append(link);tileButton();
+}
 async function updateMap(){if(!$('#map'))return;if(!mapTrip){drawMap(null);return;}const chosen=mapTrip;try{const r=await api('/trips/'+encodeURIComponent(chosen)+'/location');if(chosen!==mapTrip)return;displayLocation=r.location;let t=data?.trips?.find(t=>t.id===mapTrip)||data?.bookings?.find(b=>b.trip_id===mapTrip);drawMap(r.location,t);}catch{if(chosen===mapTrip)drawMap(null);}}
 async function stopShare(t,notify=true){if(tracking?.trip===t){navigator.geolocation.clearWatch(tracking.watch);tracking=null;}try{await api('/trips/'+t+'/sharing',{enabled:false});}catch(e){if(notify)throw e;}}
 async function startShare(t){if(!$('#consent-'+t)?.checked)throw Error('You must consent before enabling location.');if(!navigator.geolocation||!window.isSecureContext)throw Error('GPS needs a secure HTTPS connection and location permission.');if(tracking)await stopShare(tracking.trip);await api('/trips/'+t+'/sharing',{enabled:true,consent:true});const state={trip:t,watch:null,last:0,busy:false};tracking=state;state.watch=navigator.geolocation.watchPosition(async p=>{if(tracking!==state||state.busy||Date.now()-state.last<5000)return;state.last=Date.now();state.busy=true;try{await api('/trips/'+t+'/location',{lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy});await updateMap();}catch(e){tell(e.message,true);}finally{state.busy=false;}},async e=>{if(tracking!==state)return;try{await stopShare(t,false);}finally{tell('GPS unavailable: '+e.message,true);await load();}},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});}
@@ -47,7 +87,7 @@ main.addEventListener('change',e=>{if(e.target.id==='role'){const form=$('#auth-
 main.addEventListener('submit',async e=>{e.preventDefault();const form=e.target,values=Object.fromEntries(new FormData(form));const b=form.querySelector('button[type=submit]');b.disabled=true;try{if(form.id==='auth-form'){const r=await api(tab==='login'?'/login':'/register',values);user=r.user;await load();tell('Signed in.');}else if(form.id==='trip-form'){values.departure=new Date(values.departure).toISOString();values.return_time=new Date(values.return_time).toISOString();values.price=Math.round(Number(values.dollars)*100);await api('/admin/trips',values);await load();tell('Trip scheduled.');}}catch(err){tell(err.message,true);}finally{b.disabled=false;}});
 main.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tab){tab=b.dataset.tab;showAuth();return;}if(!b.dataset.action)return;const a=b.dataset.action,t=b.dataset.id; b.disabled=true;try{
 if(a==='refresh'){await load();return;}
-if(a==='tiles'){tiles=!tiles;b.textContent=tiles?'Hide street map':'Load street map';await updateMap();return;}
+if(a==='tiles'){if(tileFailure)return;tiles=!tiles;if(!tiles)disposeTiles();tileButton();await updateMap();return;}
 if(a==='assign')await api('/admin/trips/'+t+'/assign',{driver_id:$('#driver-'+t).value});
 else if(a==='approve'||a==='revoke'){if(a==='approve'&&!confirm('Confirm you have independently verified this driver, commercial insurance, vehicle eligibility and required authority. Approve this pilot account?'))return;await api('/admin/drivers/'+t+'/approval',{approved:a==='approve'});}
 else if(a==='book')await api('/trips/'+t+'/book',{seats:Number($('#seats-'+t).value)});
@@ -56,6 +96,6 @@ else if(a==='start-trip'||a==='complete-trip'||a==='cancel-trip'){if(a==='cancel
 else if(a==='start-share')await startShare(t);
 else if(a==='stop-share')await stopShare(t);
 await load();tell(a==='book'?'Seat request submitted.':a==='start-share'?'GPS requested. Allow location permission.':'Saved.');
-}catch(err){tell(err.message,true);}finally{b.disabled=false;}});
-logout.addEventListener('click',async()=>{try{if(tracking)await stopShare(tracking.trip,false);await api('/logout',{});user=null;mapTrip=null;tiles=false;tab='login';showAuth();}catch(e){tell(e.message,true);}});
+}catch(err){tell(err.message,true);}finally{b.disabled=a==='tiles'&&!!tileFailure;}});
+logout.addEventListener('click',async()=>{try{if(tracking)await stopShare(tracking.trip,false);await api('/logout',{});user=null;mapTrip=null;tiles=false;disposeTiles();displayLocation=null;tab='login';showAuth();}catch(e){tell(e.message,true);}});
 refreshTimer=setInterval(()=>{if(user&&mapTrip)updateMap();},8000);window.addEventListener('resize',()=>{if(user&&mapTrip)updateMap();});load().catch(e=>{main.textContent='Unable to load the dispatch workspace. '+e.message;});

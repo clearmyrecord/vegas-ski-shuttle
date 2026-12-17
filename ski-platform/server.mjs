@@ -61,8 +61,8 @@ export function createApp(opts={}) {
   const url=new URL(req.url,'http://localhost'), path=url.pathname, method=req.method;
   res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
   if(method==='GET'&&path==='/api/health'){db.prepare('SELECT 1').get();return send(res,200,{ok:true,mode:'staging'});}
-  res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tile.openstreetmap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(!path.startsWith('/api/')){
     const files={'/':'index.html','/app.js':'app.js','/styles.css':'styles.css'};
     if(method!=='GET'||!files[path])return send(res,404,{error:'Not found'});
