@@ -74,18 +74,24 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  }finally{await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });
 
-test('hosted pilot gate protects UI, API, and allows a minimal health check',async()=>{
+test('single branded login, invitation-only registration and protected API',async()=>{
  const accessCode='TestAccessOnlyCode123456789';
  const server=createApp({dbPath:':memory:',adminEmail:'admin@example.test',adminPassword:'TestOnlyPass!12345',accessCode});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port;
+ const post=(path,b)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  try{
  const health=await fetch(base+'/api/health');
  assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,mode:'staging'});
- const page=await fetch(base);assert.equal(page.status,401);assert.match(page.headers.get('www-authenticate'),/Basic/);
- assert.equal((await fetch(base+'/api/me')).status,401);
- const headers={Authorization:'Basic '+Buffer.from('pilot:'+accessCode).toString('base64')};
- assert.equal((await fetch(base,{headers})).status,200);
- assert.equal((await fetch(base+'/api/me',{headers})).status,200);
+ const page=await fetch(base);assert.equal(page.status,200);assert.equal(page.headers.get('www-authenticate'),null);assert.match(await page.text(),/Mountain Dispatch/);
+ const me=await fetch(base+'/api/me');assert.deepEqual(await me.json(),{user:null,invitationRequired:true});
+ assert.equal((await fetch(base+'/api/dashboard')).status,401);
+ const applicant={name:'Pilot tester',email:'new@example.test',password:'TestOnlyPass!12345',role:'passenger',phone:'555-0101'};
+ assert.equal((await post('/api/register',applicant)).status,403);
+ assert.equal((await post('/api/register',{...applicant,invite_code:'wrong'})).status,403);
+ const registered=await post('/api/register',{...applicant,invite_code:accessCode});assert.equal(registered.status,200);assert.equal((await registered.json()).user.role,'passenger');
+ const login=await post('/api/login',{email:'admin@example.test',password:'TestOnlyPass!12345'});assert.equal(login.status,200);assert.equal((await login.json()).user.role,'admin');
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ assert.equal((await fetch(base+'/api/dashboard',{headers:{Cookie:cookie}})).status,200);
  }finally{await new Promise(r=>server.close(r));}
 });
