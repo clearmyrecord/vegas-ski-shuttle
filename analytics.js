@@ -48,7 +48,7 @@
   }
   window.skiAnalyticsTrack = function (eventName) {
     if (choice === "allow" && started && typeof window.gtag === "function" &&
-        ["booking_request_prepared","booking_cta_click","phone_contact_click","email_contact_click"].indexOf(eventName) !== -1) {
+        ["booking_request_prepared","booking_cta_click","phone_contact_click","email_contact_click","sms_contact_click","booking_form_start","quick_quote_continue","booking_email_draft_click","booking_request_copied"].indexOf(eventName) !== -1) {
       window.gtag("event",eventName,{send_to:id,page_location:safeLocation()});
     }
   };
@@ -82,11 +82,20 @@
     (footer || document.body).appendChild(prefs);
     document.addEventListener("click",function(e){
       var a = e.target.closest && e.target.closest("a[href]");
-      if (!a) return;
+      if (!a) {
+        if (e.target.closest && e.target.closest("button[data-destination]")) window.skiAnalyticsTrack("booking_cta_click");
+        return;
+      }
       var href = a.getAttribute("href") || "";
-      if (/^#booking(?:$|[-_])/i.test(href) || /^\/?(?:index\.html)?#booking$/i.test(href)) window.skiAnalyticsTrack("booking_cta_click");
-      else if (/^tel:/i.test(href)) window.skiAnalyticsTrack("phone_contact_click");
+      if (/^tel:/i.test(href)) window.skiAnalyticsTrack("phone_contact_click");
+      else if (/^sms:/i.test(href)) window.skiAnalyticsTrack("sms_contact_click");
       else if (/^mailto:/i.test(href)) window.skiAnalyticsTrack("email_contact_click");
+      else {
+        try {
+          var url = new URL(href, location.href);
+          if (url.origin === location.origin && url.hash === "#booking") window.skiAnalyticsTrack("booking_cta_click");
+        } catch (_) {}
+      }
     });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",setup); else setup();

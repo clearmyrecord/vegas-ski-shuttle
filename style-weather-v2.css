@@ -85,3 +85,25 @@
 .pricing-table tbody tr:last-child th,.pricing-table tbody tr:last-child td{border-bottom:0}
 .pricing-note{font-size:13px;line-height:1.7;color:#526875;margin:15px 0 0}
 @media(max-width:620px){.pricing-pass-callout{display:block;padding:23px 21px}.pricing-pass-callout>a{margin-top:18px}.pricing-table th,.pricing-table td{padding:13px 14px}}
+
+/* Booking/contact improvements — keep existing desktop styling. */
+.booking-form-hint{font:600 13px/1.5 "DM Sans",sans-serif;color:#546671;margin:0 0 18px}
+.booking-contact .booking-text-link{font-size:18px;letter-spacing:0}
+.booking-contact-options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.booking-contact-options a{display:flex;align-items:center;justify-content:center;min-height:48px;padding:12px 8px;border:1px solid #b3c5cf;color:#122334;font:800 12px "Outfit",sans-serif;text-align:center}
+.booking-contact-options a:hover,.booking-contact-options a:focus-visible{border-color:var(--orange);background:#fff}
+@media(max-width:620px){
+ .field-row input,.field-row select,.wide-label textarea,.quick-field select,.quick-field input{font-size:16px}
+ .field-row input,.field-row select{min-height:50px}
+ .consent{font-size:14px;line-height:1.5}
+ .consent input{width:22px;height:22px;flex-basis:22px}
+ .booking-contact-options a{font-size:12px}
+ .mobile-sticky.mobile-conversion{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.7fr);gap:7px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));align-items:stretch}
+ .mobile-conversion a{display:grid;place-items:center;text-align:center;white-space:normal;min-height:48px;font-size:11px;line-height:1.2;padding:10px 6px}
+ .mobile-conversion a.contact-shortcut{background:#142c40;color:#fff;border:1px solid #587284}
+ .booking-section{scroll-margin-top:18px}
+ .booking-intro h2{font-size:clamp(40px,10.5vw,60px)}
+ .form-card{min-width:0}
+ .form-feedback{overflow-wrap:anywhere}
+ body:has(#bookingForm :is(input,select,textarea):focus) .mobile-conversion{display:none}
+}

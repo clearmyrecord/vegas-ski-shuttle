@@ -43,8 +43,25 @@ $('destination').addEventListener('change',updateEstimate);
 $('riders').addEventListener('change',updateEstimate);
 updateEstimate();
 
+// Route-specific landing pages preselect the destination without personal data.
+const requestedDestination = new URLSearchParams(location.search).get('destination');
+const destinationBySlug = { 'lee-canyon': 'Lee Canyon', 'brian-head': 'Brian Head', 'arizona-snowbowl': 'Arizona Snowbowl' };
+if (Object.hasOwn(destinationBySlug, requestedDestination)) {
+ $('destination').value = destinationBySlug[requestedDestination];
+ $('quickDestination').value = destinationBySlug[requestedDestination];
+ updateEstimate();
+}
+const trackBooking = event => { if (typeof window.skiAnalyticsTrack === 'function') window.skiAnalyticsTrack(event); };
+let startedBooking = false;
+bookingForm.addEventListener('focusin', e => {
+ if (!startedBooking && e.target.matches('input:not([type="checkbox"]), select, textarea')) {
+  startedBooking = true;
+  trackBooking('booking_form_start');
+ }
+});
 $('quickForm').addEventListener('submit', e => {
  e.preventDefault();
+ trackBooking('quick_quote_continue');
  $('destination').value = $('quickDestination').value;
  $('riders').value = $('quickRiders').value;
  if ($('quickDate').value) $('tripDate').value = $('quickDate').value;
@@ -65,11 +82,15 @@ function getRequestText(){
  return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip estimate: ${val('destination') === 'Lee Canyon' ? '$' + tripPrice(val('riders')) + ' total' : 'Custom quote required'}\nPreferred pickup area: ${val('pickup')}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
 }
 function validateBooking(){
- const required = ['name','email','phone','tripDate'];
+ const required = ['name','tripDate'];
  for(const id of required) {
  const el = $(id);
  if (!el.value.trim() || !el.checkValidity()) { el.focus(); el.reportValidity(); feedback.textContent = 'Please complete the required information before continuing.'; feedback.classList.add('error'); return false; }
  }
+ const email = $('email'), phone = $('phone');
+ if (!email.value.trim() && !phone.value.trim()) { email.focus(); feedback.textContent='Enter an email address or phone number so we can reply.'; feedback.classList.add('error'); return false; }
+ if (email.value.trim() && !email.checkValidity()) { email.focus(); email.reportValidity(); feedback.textContent='Please check your email address.'; feedback.classList.add('error'); return false; }
+ if (phone.value.trim() && !phone.checkValidity()) { phone.focus(); phone.reportValidity(); feedback.textContent='Please check your phone number.'; feedback.classList.add('error'); return false; }
  if ($('tripDate').value < dateMin) { $('tripDate').focus(); feedback.textContent='Please select a future winter travel date.'; feedback.classList.add('error'); return false; }
  if (!$('weatherConsent').checked){ $('weatherConsent').focus(); $('weatherConsent').reportValidity(); feedback.textContent='Please acknowledge the rain and mountain weather advisory before continuing.'; feedback.classList.add('error'); return false; }
  if (!$('consent').checked){ $('consent').focus(); $('consent').reportValidity(); feedback.textContent='Please acknowledge this is an inquiry rather than a confirmed booking.';feedback.classList.add('error');return false; }
@@ -79,7 +100,8 @@ function validateBooking(){
 bookingForm.addEventListener('submit', e => {
  e.preventDefault();
  if(!validateBooking())return;
- if (typeof window.skiAnalyticsTrack === 'function') window.skiAnalyticsTrack('booking_request_prepared');
+ trackBooking('booking_request_prepared');
+ trackBooking('booking_email_draft_click');
  const subject = `Vegas Ski Shuttle availability request — ${$('destination').value} — ${$('tripDate').value}`;
  const href = `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(getRequestText())}`;
  feedback.textContent = 'Your email app should open with a prefilled request. Please send the email to finish your inquiry. No reservation has been confirmed.';
@@ -90,9 +112,10 @@ copyBtn.addEventListener('click', async () => {
  const msg = getRequestText();
  try {
  await navigator.clipboard.writeText(msg);
- feedback.textContent = `Copied! Paste the details into an email addressed to ${BOOKING_EMAIL}. Your request is not submitted until you send it.`;
+ trackBooking('booking_request_copied');
+ feedback.textContent = `Copied! Paste the details into an email to ${BOOKING_EMAIL} or a text to +1 (702) 606-7136. Your request is not submitted until you send it.`;
  } catch(e) {
- const t = document.createElement('textarea');t.value=msg;document.body.appendChild(t);t.select();try{document.execCommand('copy');feedback.textContent = `Request copied. Email it to ${BOOKING_EMAIL}.`;}catch(e2){feedback.textContent = `Copy failed. Please use your email app or call +1 (702) 606-7136.`;}t.remove();
+ const t = document.createElement('textarea');t.value=msg;document.body.appendChild(t);t.select();try{if(!document.execCommand('copy'))throw new Error('Copy unavailable');trackBooking('booking_request_copied');feedback.textContent = `Request copied. Email it to ${BOOKING_EMAIL} or text +1 (702) 606-7136. Send it to finish your inquiry.`;}catch(e2){feedback.textContent = `Copy failed. Please use your email app or call +1 (702) 606-7136.`;}t.remove();
  }
 });
 
