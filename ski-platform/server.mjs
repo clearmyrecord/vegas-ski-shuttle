@@ -1,0 +1,169 @@
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const now = () => new Date().toISOString();
+const id = () => randomUUID();
+const hash = x => createHash('sha256').update(x).digest('hex');
+const DEST = ['Lee Canyon','Brian Head','Arizona Snowbowl'];
+const fail = (status, message) => {throw Object.assign(new Error(message),{status});};
+const clean = (v, max=160) => typeof v === 'string' ? v.trim().slice(0,max) : '';
+const email = v => clean(v,254).toLowerCase();
+const validEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const pwHash = p => {const s=randomBytes(16).toString('hex');return s+':'+scryptSync(p,s,64).toString('hex');};
+const pwCheck = (p, stored) => {try {const [s,k]=stored.split(':');return timingSafeEqual(Buffer.from(k,'hex'),scryptSync(p,s,64));}catch{return false;}};
+
+export function createApp(opts={}) {
+ const dbPath=opts.dbPath || process.env.DB_PATH || resolve(root,'data/dispatch.sqlite');
+ if(dbPath!==':memory:')mkdirSync(dirname(dbPath),{recursive:true});
+ const db=new DatabaseSync(dbPath);
+ db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;
+ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('passenger','driver','admin')), phone TEXT NOT NULL DEFAULT '', vehicle TEXT NOT NULL DEFAULT '', capacity INTEGER NOT NULL DEFAULT 0, approved INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS trips(id TEXT PRIMARY KEY, destination TEXT NOT NULL,pickup TEXT NOT NULL, departure TEXT NOT NULL, return_time TEXT NOT NULL, capacity INTEGER NOT NULL, price INTEGER NOT NULL, driver_id TEXT REFERENCES users(id), status TEXT NOT NULL DEFAULT 'scheduled',created TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS bookings(id TEXT PRIMARY KEY, trip_id TEXT NOT NULL REFERENCES trips(id), passenger_id TEXT NOT NULL REFERENCES users(id), seats INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'requested',created TEXT NOT NULL, UNIQUE(trip_id,passenger_id));
+ CREATE TABLE IF NOT EXISTS tracking(trip_id TEXT PRIMARY KEY REFERENCES trips(id),driver_id TEXT NOT NULL REFERENCES users(id), sharing INTEGER NOT NULL DEFAULT 0, lat REAL, lon REAL, accuracy REAL, updated TEXT);
+ CREATE INDEX IF NOT EXISTS idx_booking_trip ON bookings(trip_id);
+ CREATE INDEX IF NOT EXISTS idx_trip_driver ON trips(driver_id);`);
+ const adminEmail=email(opts.adminEmail||process.env.ADMIN_EMAIL);
+ const adminPassword=opts.adminPassword||process.env.ADMIN_PASSWORD||'';
+ if(!db.prepare("SELECT 1 FROM users WHERE role='admin'").get()){
+   if(!validEmail(adminEmail)||adminPassword.length<12)throw Error('Set ADMIN_EMAIL and ADMIN_PASSWORD (12+ characters) before initializing.');
+   db.prepare("INSERT INTO users(id,name,email,password,role,approved,created)VALUES(?,?,?,?, 'admin',1,?)").run(id(),'Dispatch manager',adminEmail,pwHash(adminPassword),now());
+ }
+ const getUser = uid=>db.prepare("SELECT id,name,email,role,phone,vehicle,capacity,approved,created FROM users WHERE id=?").get(uid);
+ const sessions = new Map();
+ const cookie=(token,clear=false)=>`ski_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear?0:604800}${opts.secure||process.env.COOKIE_SECURE==='true'?'; Secure':''}`;
+ const getSession=req=>{const s=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('ski_session='));return s?s.slice(12):'';};
+ const auth=req=>{const t=getSession(req); if(!t)return null; const row=db.prepare('SELECT user_id FROM sessions WHERE token=? AND expires>?').get(hash(t),Date.now());return row?getUser(row.user_id):null;};
+ const claim=(req,role)=>{const user=auth(req);if(!user)fail(401,'Sign in to continue.');if(role&&user.role!==role)fail(403,'Access denied.');return user;};
+ const send=(res,status,body,headers={})=>res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers}).end(JSON.stringify(body));
+ const body=async req=>{let b='';for await(const chunk of req){b+=chunk;if(b.length>16000)fail(413,'Request too large.');}try{return JSON.parse(b||'{}');}catch{fail(400,'Invalid JSON.');}};
+ const trip=t=>db.prepare('SELECT * FROM trips WHERE id=?').get(t);
+ const booked=t=>db.prepare("SELECT COALESCE(SUM(seats),0) AS n FROM bookings WHERE trip_id=? AND status IN ('requested','confirmed')").get(t).n;
+ const tripView=(t,role)=>({...t,available:t.capacity-booked(t.id), driver:t.driver_id?(()=>{const u=getUser(t.driver_id);return {id:u.id,name:u.name,vehicle:u.vehicle,capacity:u.capacity};})():null});
+ const clearTracking=t=>db.prepare('DELETE FROM tracking WHERE trip_id=?').run(t);
+ const canTrack=(u,t)=>u.role==='admin'||(u.role==='driver'&&t.driver_id===u.id)||(u.role==='passenger'&&db.prepare("SELECT 1 FROM bookings WHERE trip_id=? AND passenger_id=? AND status='confirmed'").get(t.id,u.id));
+ const loc=t=>{const r=db.prepare('SELECT lat,lon,accuracy,updated,sharing FROM tracking WHERE trip_id=?').get(t);if(!r||!r.sharing||r.lat===null||Date.now()-Date.parse(r.updated)>120000)return null;return {lat:r.lat,lon:r.lon,accuracy:r.accuracy,updated:r.updated};};
+ const requireTrip=t=>{const tr=trip(t);if(!tr)fail(404,'Trip not found.');return tr;};
+ const checkAuthThrottle=(req,addr)=>{const keys=['ip:'+(req.socket.remoteAddress||'unknown'),'email:'+addr];for(const key of keys){const n=sessions.get(key)||{count:0,until:Date.now()+600000};if(n.until<Date.now()){n.count=0;n.until=Date.now()+600000;}n.count++;sessions.set(key,n);if(n.count>25)fail(429,'Too many attempts. Try again later.');}};
+ const authCookie=(res,u)=>{const token=randomBytes(32).toString('hex');db.prepare('DELETE FROM sessions WHERE expires<=?').run(Date.now());db.prepare('INSERT INTO sessions(token,user_id,expires)VALUES(?,?,?)').run(hash(token),u.id,Date.now()+604800000);return send(res,200,{user:u},{'Set-Cookie':cookie(token)});};
+ const server=http.createServer(async(req,res)=>{
+ try{
+  const url=new URL(req.url,'http://localhost'), path=url.pathname, method=req.method;
+  res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  if(!path.startsWith('/api/')){
+    const files={'/':'index.html','/app.js':'app.js','/styles.css':'styles.css'};
+    if(method!=='GET'||!files[path])return send(res,404,{error:'Not found'});
+    return res.writeHead(200,{'Content-Type':path==='/'?'text/html; charset=utf-8':path.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}).end(readFileSync(resolve(root,'public',files[path])));
+  }
+  if(method!=='GET'){
+    if(req.headers['sec-fetch-site']==='cross-site')fail(403,'Cross-site request rejected.');
+    if(req.headers.origin){const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)fail(403,'Cross-site request rejected.');}
+    if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON required.');
+  }
+  if(method==='GET'&&path==='/api/health')return send(res,200,{ok:true,mode:'staging'});
+  if(method==='GET'&&path==='/api/me')return send(res,200,{user:auth(req)});
+  if(method==='POST'&&path==='/api/register'){
+    const b=await body(req), e=email(b.email), p=b.password, name=clean(b.name), role=b.role;
+    checkAuthThrottle(req,e);
+    if(!validEmail(e)||typeof p!=='string'||p.length<12||p.length>128||!name||!['passenger','driver'].includes(role))fail(400,'Enter a name, valid email and 12–128 character password.');
+    const phone=clean(b.phone,40), vehicle=clean(b.vehicle), capacity=Number(b.capacity)||0;
+    if(role==='driver'&&(!phone||!vehicle||!Number.isInteger(capacity)||capacity<1||capacity>30))fail(400,'Driver applicants need a phone, vehicle and seat capacity (1–30).');
+    const uid=id();try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?)').run(uid,name,e,pwHash(p),role,phone,role==='driver'?vehicle:'',role==='driver'?capacity:0,role==='driver'?0:1,now());}catch(err){if(String(err).includes('UNIQUE'))fail(409,'Account unavailable.');throw err;}
+    return authCookie(res,getUser(uid));
+  }
+  if(method==='POST'&&path==='/api/login'){const b=await body(req),e=email(b.email);checkAuthThrottle(req,e);const u=db.prepare('SELECT * FROM users WHERE email=?').get(e);if(typeof b.password!=='string'||b.password.length>128||!u||!pwCheck(b.password,u.password))fail(401,'Incorrect email or password.');return authCookie(res,getUser(u.id));}
+  if(method==='POST'&&path==='/api/logout'){const t=getSession(req);if(t)db.prepare('DELETE FROM sessions WHERE token=?').run(hash(t));return send(res,200,{ok:true},{'Set-Cookie':cookie('',true)});}
+  const u=claim(req);
+  if(method==='GET'&&path==='/api/dashboard'){
+    if(u.role==='admin'){
+      const trips=db.prepare('SELECT * FROM trips ORDER BY departure').all().map(t=>({...tripView(t,u.role),location:loc(t.id)}));
+      const drivers=db.prepare("SELECT id,name,email,phone,vehicle,capacity,approved,created FROM users WHERE role='driver' ORDER BY created DESC").all();
+      const bookings=db.prepare('SELECT b.*,u.name passenger,u.email,u.phone,t.destination,t.departure FROM bookings b JOIN users u ON u.id=b.passenger_id JOIN trips t ON t.id=b.trip_id ORDER BY b.created DESC').all();
+      return send(res,200,{trips,drivers,bookings});
+    }
+    if(u.role==='driver'){
+      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),location:loc(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id)})):[];
+      return send(res,200,{trips});
+    }
+    const trips=db.prepare("SELECT * FROM trips WHERE status='scheduled' AND departure>? ORDER BY departure").all(now()).map(t=>tripView(t,u.role));
+    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.price FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,location:b.status==='confirmed'?loc(b.trip_id):null}));
+    return send(res,200,{trips,bookings});
+  }
+  if(method==='POST'&&path==='/api/admin/trips'){
+    claim(req,'admin');const b=await body(req), pickup=clean(b.pickup), dest=clean(b.destination), dep=Date.parse(b.departure), ret=Date.parse(b.return_time), cap=Number(b.capacity), price=Number(b.price);
+    if(!DEST.includes(dest)||!pickup||!Number.isFinite(dep)||!Number.isFinite(ret)||dep<=Date.now()||ret<=dep||!Number.isInteger(cap)||cap<1||cap>30||!Number.isInteger(price)||price<0||price>1000000)fail(400,'Check destination, future departure/return, capacity and price.');
+    const uid=id();db.prepare('INSERT INTO trips(id,destination,pickup,departure,return_time,capacity,price,created) VALUES(?,?,?,?,?,?,?,?)').run(uid,dest,pickup,new Date(dep).toISOString(),new Date(ret).toISOString(),cap,price,now());return send(res,201,{id:uid});
+  }
+  let m;
+  if(method==='POST'&&(m=path.match(/^\/api\/admin\/drivers\/([^/]+)\/approval$/))){
+    claim(req,'admin');const d=getUser(m[1]),b=await body(req);if(!d||d.role!=='driver')fail(404,'Driver not found.');if(typeof b.approved!=='boolean')fail(400,'Approval must be true or false.');
+    if(b.approved!==true&&db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status IN ('scheduled','active')").get(d.id))fail(409,'Reassign scheduled rides and finish active rides first.');
+    db.prepare('UPDATE users SET approved=? WHERE id=?').run(b.approved?1:0,d.id);return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/admin\/trips\/([^/]+)\/assign$/))){
+    claim(req,'admin');const t=requireTrip(m[1]),b=await body(req);if(t.status!=='scheduled')fail(409,'Only scheduled trips can be reassigned.');
+    if(!b.driver_id){db.prepare('UPDATE trips SET driver_id=NULL WHERE id=?').run(t.id);clearTracking(t.id);return send(res,200,{ok:true});}
+    const d=getUser(b.driver_id);if(!d||d.role!=='driver'||!d.approved||d.capacity<t.capacity)fail(400,'Choose an approved driver with enough seats.');
+    if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND id<>? AND status IN ('scheduled','active') AND departure<? AND return_time>?").get(d.id,t.id,t.return_time,t.departure))fail(409,'Driver has an overlapping trip.');
+    db.prepare('UPDATE trips SET driver_id=? WHERE id=?').run(d.id,t.id);clearTracking(t.id);return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/book$/))){
+    claim(req,'passenger');const t=requireTrip(m[1]),b=await body(req),seats=Number(b.seats);
+    if(t.status!=='scheduled'||Date.parse(t.departure)<=Date.now()||!Number.isInteger(seats)||seats<1||seats>t.capacity-booked(t.id))fail(409,'Trip unavailable or not enough seats.');
+    const existing=db.prepare('SELECT * FROM bookings WHERE trip_id=? AND passenger_id=?').get(t.id,u.id);
+    if(existing&&existing.status!=='cancelled')fail(409,'You already requested this trip.');
+    const uid=existing?.id||id();
+    if(existing)db.prepare("UPDATE bookings SET seats=?,status='requested',created=? WHERE id=?").run(seats,now(),uid);
+    else db.prepare("INSERT INTO bookings VALUES(?,?,?,?,'requested',?)").run(uid,t.id,u.id,seats,now());
+    return send(res,201,{id:uid,status:'requested'});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/bookings\/([^/]+)\/status$/))){
+    const b=await body(req),r=db.prepare('SELECT * FROM bookings WHERE id=?').get(m[1]);if(!r)fail(404,'Booking not found.');
+    const t=requireTrip(r.trip_id);if(t.status!=='scheduled')fail(409,'Trip is no longer scheduled.');
+    if(b.status==='confirmed'){claim(req,'admin');if(r.status!=='requested'||!t.driver_id)fail(409,'Assign a driver first; only requests can be confirmed.');}
+    else if(b.status==='cancelled'){if(u.role!=='admin'&&(u.role!=='passenger'||u.id!==r.passenger_id))fail(403,'Access denied.');if(!['requested','confirmed'].includes(r.status))fail(409,'Booking already closed.');}
+    else fail(400,'Invalid booking status.');
+    db.prepare('UPDATE bookings SET status=? WHERE id=?').run(b.status,r.id);return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/status$/))){
+    const t=requireTrip(m[1]),b=await body(req);if(u.role!=='admin'&&!(u.role==='driver'&&u.approved&&t.driver_id===u.id))fail(403,'Access denied.');
+    if(b.status==='active'&&t.status==='scheduled'&&t.driver_id&&u.role==='driver'){
+      if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND status='active' AND id<>?").get(u.id,t.id))fail(409,'Finish your active ride first.');
+      if(!db.prepare("SELECT 1 FROM bookings WHERE trip_id=? AND status='confirmed'").get(t.id))fail(409,'Confirm passengers before starting a trip.');
+      db.prepare("UPDATE bookings SET status='cancelled' WHERE trip_id=? AND status='requested'").run(t.id);
+    }else if(b.status==='completed'&&t.status==='active'){clearTracking(t.id);}
+    else if(b.status==='cancelled'&&t.status==='scheduled'&&u.role==='admin'){clearTracking(t.id);db.prepare("UPDATE bookings SET status='cancelled' WHERE trip_id=? AND status IN ('requested','confirmed')").run(t.id);}
+    else fail(409,'That trip action is not available.');
+    db.prepare('UPDATE trips SET status=? WHERE id=?').run(b.status,t.id);return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/sharing$/))){
+    claim(req,'driver');const t=requireTrip(m[1]),b=await body(req);if(!u.approved||t.driver_id!==u.id)fail(403,'Not your assigned trip.');
+    if(b.enabled===false){clearTracking(t.id);return send(res,200,{ok:true});}
+    if(t.status!=='active'||b.enabled!==true||b.consent!==true)fail(409,'Start your assigned trip and consent to sharing.');
+    db.prepare('INSERT INTO tracking(trip_id,driver_id,sharing) VALUES(?,?,1) ON CONFLICT(trip_id) DO UPDATE SET sharing=1,lat=NULL,lon=NULL,accuracy=NULL,updated=NULL').run(t.id,u.id);
+    return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/location$/))){
+    claim(req,'driver');const t=requireTrip(m[1]),b=await body(req),r=db.prepare('SELECT * FROM tracking WHERE trip_id=?').get(t.id);
+    if(!u.approved||t.driver_id!==u.id||t.status!=='active'||!r?.sharing||r.driver_id!==u.id)fail(403,'Location sharing is not authorized.');
+    if(typeof b.lat!=='number'||typeof b.lon!=='number'||typeof b.accuracy!=='number'||![b.lat,b.lon,b.accuracy].every(Number.isFinite)||Math.abs(b.lat)>90||Math.abs(b.lon)>180||b.accuracy<0||b.accuracy>100000)fail(400,'Invalid GPS reading.');
+    if(r.updated&&Date.now()-Date.parse(r.updated)<3000)return send(res,200,{ok:true,throttled:true});
+    db.prepare('UPDATE tracking SET lat=?,lon=?,accuracy=?,updated=? WHERE trip_id=?').run(b.lat,b.lon,b.accuracy,now(),t.id);
+    return send(res,200,{ok:true});
+  }
+  if(method==='GET'&&(m=path.match(/^\/api\/trips\/([^/]+)\/location$/))){const t=requireTrip(m[1]);if(!canTrack(u,t))fail(403,'Only authorized trip participants can see location.');return send(res,200,{location:loc(t.id)});}
+  return send(res,404,{error:'Not found'});
+ }catch(e){if(!e.status)console.error('Request failed',e.message);if(!res.headersSent)return send(res,e.status||500,{error:e.status?e.message:'Unexpected server error.'});res.end();}
+ });
+ server.on('close',()=>db.close());
+ return server;
+}
+
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){const port=Number(process.env.PORT||3000);const server=createApp();server.listen(port,'0.0.0.0',()=>console.log('Ski.Vegas dispatch listening on '+port));}
