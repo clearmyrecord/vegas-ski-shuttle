@@ -100,7 +100,6 @@ function validateBooking(){
   ['phone','Enter a valid phone number.'],
   ['pickup','Select your preferred pickup area.'],
   ['gear','Select whether you are bringing skis or boards.'],
-  ['message','Enter any additional details, or type None.'],
   ['showInterest','Select Yes or No for the hosted show.']
  ];
  const reject = (el,message) => {
