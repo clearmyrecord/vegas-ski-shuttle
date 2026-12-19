@@ -91,19 +91,35 @@ function getRequestText(){
  return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip estimate: ${val('destination') === 'Lee Canyon' ? '$' + tripPrice(val('riders')) + ' total' : 'Custom quote required'}\nPreferred pickup area: ${val('pickup')}${hotelRef ? '\nHotel referral reference: ' + hotelRef : ''}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
 }
 function validateBooking(){
- const required = ['name','tripDate'];
- for(const id of required) {
- const el = $(id);
- if (!el.value.trim() || !el.checkValidity()) { el.focus(); el.reportValidity(); feedback.textContent = 'Please complete the required information before continuing.'; feedback.classList.add('error'); return false; }
+ const fields = [
+  ['destination','Select your destination.'],
+  ['tripDate','Select a valid travel date.'],
+  ['riders','Select the number of riders.'],
+  ['name','Enter your full name.'],
+  ['email','Enter a valid email address.'],
+  ['phone','Enter a valid phone number.'],
+  ['pickup','Select your preferred pickup area.'],
+  ['gear','Select whether you are bringing skis or boards.'],
+  ['message','Enter any additional details, or type None.'],
+  ['showInterest','Select Yes or No for the hosted show.']
+ ];
+ const reject = (el,message) => {
+  feedback.textContent=message;
+  feedback.classList.add('error');
+  el.focus();
+  el.reportValidity();
+  return false;
+ };
+ for(const [id,message] of fields){
+  const el=$(id);
+  if(!el.value.trim() || !el.checkValidity()) return reject(el,message);
  }
- const email = $('email'), phone = $('phone');
- if (!email.value.trim() && !phone.value.trim()) { email.focus(); feedback.textContent='Enter an email address or phone number so we can reply.'; feedback.classList.add('error'); return false; }
- if (email.value.trim() && !email.checkValidity()) { email.focus(); email.reportValidity(); feedback.textContent='Please check your email address.'; feedback.classList.add('error'); return false; }
- if (phone.value.trim() && !phone.checkValidity()) { phone.focus(); phone.reportValidity(); feedback.textContent='Please check your phone number.'; feedback.classList.add('error'); return false; }
- if ($('tripDate').value < dateMin) { $('tripDate').focus(); feedback.textContent='Please select a future winter travel date.'; feedback.classList.add('error'); return false; }
- if (!$('weatherConsent').checked){ $('weatherConsent').focus(); $('weatherConsent').reportValidity(); feedback.textContent='Please acknowledge the rain and mountain weather advisory before continuing.'; feedback.classList.add('error'); return false; }
- if (!$('consent').checked){ $('consent').focus(); $('consent').reportValidity(); feedback.textContent='Please acknowledge this is an inquiry rather than a confirmed booking.';feedback.classList.add('error');return false; }
- if (!$('termsConsent').checked){ $('termsConsent').focus(); $('termsConsent').reportValidity(); feedback.textContent='Please acknowledge the Terms of Use and risk notice before continuing.';feedback.classList.add('error');return false; }
+ const phone=$('phone'), phoneDigits=phone.value.replace(/\D/g,'');
+ if (!/^[+]?[-0-9 ().]+$/.test(phone.value.trim()) || phoneDigits.length<7 || phoneDigits.length>15) return reject(phone,'Enter a valid phone number, including country code if applicable.');
+ if ($('tripDate').value < dateMin) return reject($('tripDate'),'Please select a future winter travel date.');
+ if (!$('termsConsent').checked) return reject($('termsConsent'),'Please acknowledge the Terms of Use and risk notice before continuing.');
+ if (!$('weatherConsent').checked) return reject($('weatherConsent'),'Please acknowledge the rain and mountain weather advisory before continuing.');
+ if (!$('consent').checked) return reject($('consent'),'Please acknowledge this is an inquiry rather than a confirmed booking.');
  feedback.classList.remove('error');return true;
 }
 bookingForm.addEventListener('submit', e => {
