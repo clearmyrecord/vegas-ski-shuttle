@@ -9,6 +9,7 @@ const bookingForm = $('bookingForm');
 const rateEstimate = $('rateEstimate');
 const feedback = $('formFeedback');
 const copyBtn = $('copyRequest');
+const textBtn = $('textRequest');
 
 const localTodayISO = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`; };
 const openingDate = '2026-11-20';
@@ -67,7 +68,7 @@ $('quickForm').addEventListener('submit', e => {
  if ($('quickDate').value) $('tripDate').value = $('quickDate').value;
  updateEstimate();
  $('booking').scrollIntoView({behavior:'smooth',block:'start'});
- setTimeout(() => $('name').focus({preventScroll:true}), 450);
+ setTimeout(() => $('tripDate').value ? $('name').focus({preventScroll:true}) : $('tripDate').focus({preventScroll:true}), 450);
 });
 document.querySelectorAll('[data-destination]').forEach(btn => btn.addEventListener('click', () => {
  $('destination').value = btn.dataset.destination;
@@ -105,6 +106,18 @@ bookingForm.addEventListener('submit', e => {
  const subject = `Vegas Ski Shuttle availability request — ${$('destination').value} — ${$('tripDate').value}`;
  const href = `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(getRequestText())}`;
  feedback.textContent = 'Your email app should open with a prefilled request. Please send the email to finish your inquiry. No reservation has been confirmed.';
+ window.location.href = href;
+});
+// Text opens a user-controlled draft only; never auto-sends or records form contents in analytics.
+if (textBtn) textBtn.addEventListener('click', () => {
+ if (!validateBooking()) return;
+ const message = getRequestText();
+ const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+ const separator = isAppleMobile ? '&' : '?';
+ const href = 'sms:+17026067136' + separator + 'body=' + encodeURIComponent(message);
+ trackBooking('booking_request_prepared');
+ trackBooking('sms_contact_click');
+ feedback.textContent = 'Your text messaging app should open with the request filled in. Review and send it to finish. If no app opens, use Copy request details. No reservation has been confirmed.';
  window.location.href = href;
 });
 copyBtn.addEventListener('click', async () => {
