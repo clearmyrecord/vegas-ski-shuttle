@@ -320,18 +320,36 @@
 (function(){
  const status=document.getElementById('lee-snow-status'),details=document.getElementById('lee-snow-details');
  if(!status||!details)return;
- fetch('data/lee-canyon-snow.json?cache='+Math.floor(Date.now()/900000))
- .then(r=>{if(!r.ok)throw Error('Report unavailable');return r.json()})
+ // Scheduled GitHub bot updates can precede Pages builds; use the current public report
+ // with the bundled copy as a fallback. Both retain the freshness check below.
+ const reportPath='data/lee-canyon-snow.json';
+ const reportURL='https://raw.githubusercontent.com/clearmyrecord/vegas-ski-shuttle/main/'+reportPath;
+ const loadReport=async url=>{
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  try{const r=await fetch(url,{cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});if(!r.ok)throw Error('Report unavailable');return await r.json()}
+  finally{clearTimeout(timer)}
+ };
+ Promise.allSettled([loadReport(reportURL),loadReport(reportPath)])
+ .then(results=>{
+  const reports=results.filter(x=>x.status==='fulfilled'&&Number.isFinite(Date.parse(x.value?.checked_at))&&Date.parse(x.value.checked_at)<=Date.now()).map(x=>x.value);
+  reports.sort((a,b)=>Date.parse(b.checked_at)-Date.parse(a.checked_at));
+  if(!reports.length)throw Error('Report unavailable');
+  return reports[0];
+ })
  .then(d=>{
   const checked=new Date(d.checked_at);
   const age=Date.now()-checked.getTime();
   if(!Number.isFinite(age)||age>36*3600000||age<0){status.textContent='Latest verified report unavailable';details.textContent='Check the official Lee Canyon report for current conditions.';return}
+  if(d.season==='Unverified'){status.textContent='Current operations not yet verified';details.textContent='Check the official Lee Canyon report for current conditions.';return}
   status.textContent=d.season||'Mountain operations';
   const pieces=[];
   if(Number.isInteger(d.lifts_open)&&Number.isInteger(d.lifts_total))pieces.push('Lifts: '+d.lifts_open+' / '+d.lifts_total);
   if(Number.isInteger(d.trails_open)&&Number.isInteger(d.trails_total))pieces.push('Trails: '+d.trails_open+' / '+d.trails_total);
   pieces.push('Ski base depth: '+(d.ski_base_inches==null?'Not reported':d.ski_base_inches+' in'));
   pieces.push('24h snowfall: '+(d.snowfall_24h_inches==null?'Not reported':d.snowfall_24h_inches+' in'));
+  if(typeof d.snowfall_48h_inches==='number')pieces.push('48h snowfall: '+d.snowfall_48h_inches+' in');
+  if(typeof d.season_total_inches==='number')pieces.push('Season snowfall: '+d.season_total_inches+' in');
   pieces.push('Checked: '+checked.toLocaleString());
   details.replaceChildren(...pieces.map((s,i)=>{const el=document.createElement('div');el.textContent=s;return el}));
  }).catch(()=>{status.textContent='Live report temporarily unavailable';details.textContent='Use the official Lee Canyon report link below.'});
