@@ -45,7 +45,15 @@ $('riders').addEventListener('change',updateEstimate);
 updateEstimate();
 
 // Route-specific landing pages preselect the destination without personal data.
-const requestedDestination = new URLSearchParams(location.search).get('destination');
+const queryParams = new URLSearchParams(location.search);
+const requestedDestination = queryParams.get('destination');
+// A referral reference is an anonymous candidate code, not proof of affiliation or commission entitlement.
+const rawHotelRef = queryParams.get('ref') || '';
+const hotelRef = /^sv-h(?:0[1-9]|1[0-4])$/i.test(rawHotelRef) ? rawHotelRef.toUpperCase() : '';
+if (hotelRef && $('hotelReferralHint')) {
+ $('hotelReferralHint').textContent = 'Referral reference: ' + hotelRef + ' (does not change the trip price).';
+ $('hotelReferralHint').hidden = false;
+}
 const destinationBySlug = { 'lee-canyon': 'Lee Canyon', 'brian-head': 'Brian Head', 'arizona-snowbowl': 'Arizona Snowbowl' };
 if (Object.hasOwn(destinationBySlug, requestedDestination)) {
  $('destination').value = destinationBySlug[requestedDestination];
@@ -80,7 +88,7 @@ function getRequestText(){
  const data = new FormData(bookingForm);
  const val = name => String(data.get(name) || '').trim();
  const dateLabel = val('tripDate') ? new Date(`${val('tripDate')}T12:00:00`).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}) : '(not selected)';
- return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip estimate: ${val('destination') === 'Lee Canyon' ? '$' + tripPrice(val('riders')) + ' total' : 'Custom quote required'}\nPreferred pickup area: ${val('pickup')}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
+ return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip estimate: ${val('destination') === 'Lee Canyon' ? '$' + tripPrice(val('riders')) + ' total' : 'Custom quote required'}\nPreferred pickup area: ${val('pickup')}${hotelRef ? '\nHotel referral reference: ' + hotelRef : ''}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
 }
 function validateBooking(){
  const required = ['name','tripDate'];
@@ -103,7 +111,7 @@ bookingForm.addEventListener('submit', e => {
  if(!validateBooking())return;
  trackBooking('booking_request_prepared');
  trackBooking('booking_email_draft_click');
- const subject = `Vegas Ski Shuttle availability request — ${$('destination').value} — ${$('tripDate').value}`;
+ const subject = `Vegas Ski Shuttle availability request — ${$('destination').value} — ${$('tripDate').value}${hotelRef ? ' — ' + hotelRef : ''}`;
  const href = `mailto:${BOOKING_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(getRequestText())}`;
  feedback.textContent = 'Your email app should open with a prefilled request. Please send the email to finish your inquiry. No reservation has been confirmed.';
  window.location.href = href;
