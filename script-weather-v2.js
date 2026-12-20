@@ -31,17 +31,33 @@ mobileNav.querySelectorAll('a').forEach(link => link.addEventListener('click', (
 }));
 
 const tripPrice = riders => 299 + Math.max(0, Number(riders) - 2) * 50;
+const mediaPackages = Object.freeze({"none":{"name":"None","price":0},"photo":{"name":"Mountain Photo","price":49},"adventure":{"name":"Ski Adventure","price":99},"ultimate":{"name":"Ultimate Mountain Experience","price":149}});
+const getMediaPackage = value => Object.hasOwn(mediaPackages, value) ? mediaPackages[value] : mediaPackages.none;
+const currentMediaPackage = () => getMediaPackage($('mediaPackage')?.value || 'none');
+const formatMoney = value => '$' + value.toLocaleString('en-US');
+
 const updateEstimate = () => {
  const dest = $('destination').value, riders = Number($('riders').value);
+ const media = currentMediaPackage();
+ const addonLabel = media.price ? ' + ' + formatMoney(media.price) + ' ' + media.name + ' (per group)' : '';
  if(dest === 'Lee Canyon') {
- const total = tripPrice(riders);
- rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 4 PEOPLE</span><strong>$${total.toLocaleString('en-US')} <small>total for ${riders} passenger${riders===1?'':'s'} · $299 includes up to 2, +$50 each additional</small></strong>`;
+  const base = tripPrice(riders);
+  const total = base + media.price;
+  rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 4 PEOPLE</span><strong>${formatMoney(total)} <small>estimated total for ${riders} passenger${riders===1?'':'s'} · ${formatMoney(base)} shuttle${addonLabel}</small></strong>`;
  } else {
- rateEstimate.innerHTML = `<span>${dest.toUpperCase()} · LONGER-DISTANCE TRIP</span><strong>REQUEST A CUSTOM QUOTE</strong>`;
+  rateEstimate.innerHTML = `<span>${dest.toUpperCase()} · LONGER-DISTANCE TRIP</span><strong>REQUEST A CUSTOM QUOTE<small>${media.price ? ' · plus ' + formatMoney(media.price) + ' ' + media.name + ' (per group)' : ''}</small></strong>`;
  }
 };
 $('destination').addEventListener('change',updateEstimate);
 $('riders').addEventListener('change',updateEstimate);
+$('mediaPackage')?.addEventListener('change',updateEstimate);
+document.querySelectorAll('[data-media-package]').forEach(link => link.addEventListener('click', () => {
+ const select = $('mediaPackage');
+ if (select && Object.hasOwn(mediaPackages, link.dataset.mediaPackage)) {
+  select.value = link.dataset.mediaPackage;
+  updateEstimate();
+ }
+}));
 updateEstimate();
 
 // Route-specific landing pages preselect the destination without personal data.
@@ -87,8 +103,9 @@ document.querySelectorAll('[data-destination]').forEach(btn => btn.addEventListe
 function getRequestText(){
  const data = new FormData(bookingForm);
  const val = name => String(data.get(name) || '').trim();
+ const media = getMediaPackage(val('mediaPackage'));
  const dateLabel = val('tripDate') ? new Date(`${val('tripDate')}T12:00:00`).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}) : '(not selected)';
- return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip estimate: ${val('destination') === 'Lee Canyon' ? '$' + tripPrice(val('riders')) + ' total' : 'Custom quote required'}\nPreferred pickup area: ${val('pickup')}${hotelRef ? '\nHotel referral reference: ' + hotelRef : ''}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
+ return `Hello Vegas Ski & Snowboarding Shuttle,\n\nI'd like to request availability for a mountain shuttle trip.\n\nName: ${val('name')}\nEmail: ${val('email')}\nPhone: ${val('phone')}\nDestination: ${val('destination')}\nPreferred travel date: ${dateLabel}\nNumber of riders: ${val('riders')}\nLee Canyon round-trip shuttle estimate: ${val('destination') === 'Lee Canyon' ? formatMoney(tripPrice(val('riders'))) : 'Custom quote required'}\nMountain Memories package: ${media.price ? media.name + ' — ' + formatMoney(media.price) + ' per group, subject to confirmation' : 'None'}\nEstimated shuttle + media total: ${val('destination') === 'Lee Canyon' ? formatMoney(tripPrice(val('riders')) + media.price) : 'Custom shuttle quote' + (media.price ? ' plus ' + formatMoney(media.price) + ' media add-on' : '')}\nPreferred pickup area: ${val('pickup')}${hotelRef ? '\nHotel referral reference: ' + hotelRef : ''}\nBringing skis / boards: ${val('gear')}\nAdditional details: ${val('message') || 'None'}\nIncluded hosted show admission requested: ${data.get('showInterest') === 'yes' ? 'Yes — please confirm eligible show seats for up to three guests before booking' : 'No — transportation-only quote requested'}\n\nRain/weather advisory: Acknowledged — I am responsible for checking the destination forecast and understand that the shuttle is not responsible for rainy or unfavorable mountain weather.\nTerms of Use, risk notice, and liability limits: Acknowledged. This is an inquiry only; I understand resort tickets and resort waivers are separate.\n\nPlease confirm availability, pickup details, full pricing, and applicable cancellation and promotion terms before any payment.\n\nThank you.`;
 }
 function validateBooking(){
  const fields = [
