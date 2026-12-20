@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const now = () => new Date().toISOString();
+const now = () => new Date(Date.now()).toISOString();
 const id = () => randomUUID();
 const hash = x => createHash('sha256').update(x).digest('hex');
 const DEST = ['Lee Canyon','Brian Head','Arizona Snowbowl'];
@@ -36,6 +36,10 @@ export function createApp(opts={}) {
    db.exec("UPDATE trips SET assignment_status=CASE WHEN driver_id IS NULL THEN 'unassigned' WHEN status IN ('active','completed') THEN 'accepted' WHEN status='scheduled' THEN 'pending' ELSE 'unassigned' END");
  }
 
+ if(!db.prepare('PRAGMA table_info(trips)').all().some(c=>c.name==='phase')){
+   db.exec("ALTER TABLE trips ADD COLUMN phase TEXT NOT NULL DEFAULT 'not_started' CHECK(phase IN ('not_started','outbound','at_resort','returning','completed'))");
+   db.exec("UPDATE trips SET phase=CASE WHEN status='active' THEN 'outbound' WHEN status='completed' THEN 'completed' ELSE 'not_started' END");
+ }
  const adminEmail=email(opts.adminEmail||process.env.ADMIN_EMAIL);
  const adminPassword=opts.adminPassword||process.env.ADMIN_PASSWORD||'';
  if(!db.prepare("SELECT 1 FROM users WHERE role='admin'").get()){
@@ -59,12 +63,24 @@ export function createApp(opts={}) {
  const tripView=(t,role)=>({...t,available:t.capacity-booked(t.id), driver:t.driver_id&&(role!=='passenger'||t.assignment_status==='accepted')?(()=>{const u=getUser(t.driver_id);return {id:u.id,name:u.name,vehicle:u.vehicle,capacity:u.capacity};})():null});
  const clearTracking=t=>db.prepare('DELETE FROM tracking WHERE trip_id=?').run(t);
  const canTrack=(u,t)=>u.role==='admin'||(u.role==='driver'&&t.driver_id===u.id)||(u.role==='passenger'&&db.prepare("SELECT 1 FROM bookings WHERE trip_id=? AND passenger_id=? AND status='confirmed'").get(t.id,u.id));
- const loc=t=>{const r=db.prepare('SELECT lat,lon,accuracy,updated,sharing FROM tracking WHERE trip_id=?').get(t);if(!r||!r.sharing||r.lat===null||Date.now()-Date.parse(r.updated)>120000)return null;return {lat:r.lat,lon:r.lon,accuracy:r.accuracy,updated:r.updated};};
+ const gpsState=(r,enabled)=>{
+   if(!enabled)return {location:null,gpsStatus:'off',lastUpdated:null};
+   if(!r||r.lat===null||!r.updated)return {location:null,gpsStatus:'waiting',lastUpdated:null};
+   const age=Math.max(0,Date.now()-Date.parse(r.updated));
+   return {location:age<=120000?{lat:r.lat,lon:r.lon,accuracy:r.accuracy,updated:r.updated}:null,gpsStatus:age<=30000?'live':age<=120000?'delayed':'stale',lastUpdated:r.updated};
+ };
+ const tripGPS=t=>{const r=db.prepare('SELECT lat,lon,accuracy,updated,sharing FROM tracking WHERE trip_id=?').get(t);return gpsState(r,!!r?.sharing);};
  const pruneTests=()=>db.prepare('DELETE FROM gps_tests WHERE expires<=?').run(Date.now());
  const testRecord=uid=>db.prepare('SELECT * FROM gps_tests WHERE driver_id=? AND expires>?').get(uid,Date.now());
- const testView=r=>({id:'test:'+r.driver_id,driver_id:r.driver_id,destination:'GPS Test — '+getUser(r.driver_id).name,departure:r.started,expires:r.expires,is_test:true});
- const testLocation=uid=>{const r=testRecord(uid);if(!r||r.lat===null||!r.updated||Date.now()-Date.parse(r.updated)>120000)return null;return {lat:r.lat,lon:r.lon,accuracy:r.accuracy,updated:r.updated};};
+ const testView=r=>({id:'test:'+r.driver_id,driver_id:r.driver_id,destination:'GPS Test — '+getUser(r.driver_id).name,departure:r.started,expires:r.expires,is_test:true,...gpsState(r,true)});
+ const testGPS=uid=>{const r=testRecord(uid);return {...gpsState(r,!!r),active:!!r};};
  const validPosition=b=>typeof b.lat==='number'&&typeof b.lon==='number'&&typeof b.accuracy==='number'&&[b.lat,b.lon,b.accuracy].every(Number.isFinite)&&Math.abs(b.lat)<=90&&Math.abs(b.lon)<=180&&b.accuracy>=0&&b.accuracy<=100000;
+ // Never mark queued, old GPS readings as live. Older pilot clients can omit captured_at.
+ const capturedAt=b=>{
+   if(b.captured_at===undefined)return now();
+   if(typeof b.captured_at!=='number'||!Number.isFinite(b.captured_at)||b.captured_at<Date.now()-30000||b.captured_at>Date.now()+5000)fail(400,'GPS reading is too old or has an invalid timestamp. Request a fresh fix.');
+   return new Date(Math.min(b.captured_at,Date.now())).toISOString();
+ };
  const pruneTimer=setInterval(pruneTests,60000);pruneTimer.unref();
  const requireTrip=t=>{const tr=trip(t);if(!tr)fail(404,'Trip not found.');return tr;};
  const checkAuthThrottle=(req,addr)=>{const keys=['ip:'+(req.socket.remoteAddress||'unknown'),'email:'+addr];for(const key of keys){const n=sessions.get(key)||{count:0,until:Date.now()+600000};if(n.until<Date.now()){n.count=0;n.until=Date.now()+600000;}n.count++;sessions.set(key,n);if(n.count>25)fail(429,'Too many attempts. Try again later.');}};
@@ -75,7 +91,7 @@ export function createApp(opts={}) {
   res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
   if(method==='GET'&&path==='/api/health'){db.prepare('SELECT 1').get();return send(res,200,{ok:true,mode:'staging'});}
   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://tile.openstreetmap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://tile.openstreetmap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(!path.startsWith('/api/')){
     const files={'/':'index.html','/app.js':'app.js','/styles.css':'styles.css'};
     if(method!=='GET'||!files[path])return send(res,404,{error:'Not found'});
@@ -98,7 +114,7 @@ export function createApp(opts={}) {
     return authCookie(res,getUser(uid));
   }
   if(method==='POST'&&path==='/api/login'){const b=await body(req),e=email(b.email);checkAuthThrottle(req,e);const u=db.prepare('SELECT * FROM users WHERE email=?').get(e);if(typeof b.password!=='string'||b.password.length>128||!u||!pwCheck(b.password,u.password))fail(401,'Incorrect email or password.');return authCookie(res,getUser(u.id));}
-  if(method==='POST'&&path==='/api/logout'){const a=auth(req);if(a?.role==='driver')db.prepare('DELETE FROM gps_tests WHERE driver_id=?').run(a.id);const t=getSession(req);if(t)db.prepare('DELETE FROM sessions WHERE token=?').run(hash(t));return send(res,200,{ok:true},{'Set-Cookie':cookie('',true)});}
+  if(method==='POST'&&path==='/api/logout'){const a=auth(req);if(a?.role==='driver'){db.prepare('DELETE FROM gps_tests WHERE driver_id=?').run(a.id);db.prepare('DELETE FROM tracking WHERE driver_id=?').run(a.id);}const t=getSession(req);if(t)db.prepare('DELETE FROM sessions WHERE token=?').run(hash(t));return send(res,200,{ok:true},{'Set-Cookie':cookie('',true)});}
   const u=claim(req);pruneTests();
   if(method==='POST'&&path==='/api/gps-test/sharing'){
     claim(req,'driver');const b=await body(req);
@@ -114,8 +130,8 @@ export function createApp(opts={}) {
     claim(req,'driver');const b=await body(req),r=testRecord(u.id);
     if(!u.approved||!r)fail(403,'GPS test is not active or has expired.');
     if(!validPosition(b))fail(400,'Invalid GPS reading.');
-    if(r.updated&&Date.now()-Date.parse(r.updated)<3000)return send(res,200,{ok:true,throttled:true});
-    db.prepare('UPDATE gps_tests SET lat=?,lon=?,accuracy=?,updated=? WHERE driver_id=?').run(b.lat,b.lon,b.accuracy,now(),u.id);
+    const observed=capturedAt(b);if(r.updated&&(Date.parse(observed)<=Date.parse(r.updated)||Date.now()-Date.parse(r.updated)<3000))return send(res,200,{ok:true,throttled:true,updated:r.updated});
+    db.prepare('UPDATE gps_tests SET lat=?,lon=?,accuracy=?,updated=? WHERE driver_id=?').run(b.lat,b.lon,b.accuracy,observed,u.id);
     return send(res,200,{ok:true});
   }
   if(method==='GET'&&path==='/api/gps-test/active'){
@@ -124,21 +140,21 @@ export function createApp(opts={}) {
   const testMatch=path.match(/^\/api\/gps-test\/([^/]+)\/location$/);
   if(method==='GET'&&testMatch){
     const driverId=testMatch[1];if(u.role!=='admin'&&!(u.role==='driver'&&u.approved&&u.id===driverId))fail(403,'GPS tests are private to the driver and dispatch.');
-    return send(res,200,{location:testLocation(driverId),active:!!testRecord(driverId)});
+    return send(res,200,testGPS(driverId));
   }
   if(method==='GET'&&path==='/api/dashboard'){
     if(u.role==='admin'){
-      const trips=db.prepare('SELECT * FROM trips ORDER BY departure').all().map(t=>({...tripView(t,u.role),location:loc(t.id)}));
+      const trips=db.prepare('SELECT * FROM trips ORDER BY departure').all().map(t=>({...tripView(t,u.role),...tripGPS(t.id)}));
       const drivers=db.prepare("SELECT id,name,email,phone,vehicle,capacity,approved,created FROM users WHERE role='driver' ORDER BY created DESC").all();
       const bookings=db.prepare('SELECT b.*,u.name passenger,u.email,u.phone,t.destination,t.departure FROM bookings b JOIN users u ON u.id=b.passenger_id JOIN trips t ON t.id=b.trip_id ORDER BY b.created DESC').all();
       const gpsTests=db.prepare('SELECT * FROM gps_tests WHERE expires>? ORDER BY started DESC').all(Date.now()).map(testView);return send(res,200,{trips,drivers,bookings,gpsTests});
     }
     if(u.role==='driver'){
-      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),location:loc(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:t.assignment_status==='accepted'?db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id):[]})):[];
-      const gpsTest=u.approved?testRecord(u.id):null;return send(res,200,{trips,gpsTests:gpsTest?[testView(gpsTest)]:[]});
+      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),...tripGPS(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:t.assignment_status==='accepted'?db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id):[]})):[];
+      const gpsTest=u.approved?testRecord(u.id):null;return send(res,200,{trips,gpsTests:gpsTest?[testView(gpsTest)]:[],viewer:u});
     }
     const trips=db.prepare("SELECT * FROM trips WHERE status='scheduled' AND departure>? ORDER BY departure").all(now()).map(t=>tripView(t,u.role));
-    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.assignment_status,t.price FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id&&b.assignment_status==='accepted'?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,location:b.status==='confirmed'?loc(b.trip_id):null}));
+    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.assignment_status,t.price,t.phase FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id&&b.assignment_status==='accepted'?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,...(b.status==='confirmed'?tripGPS(b.trip_id):gpsState(null,false))}));
     return send(res,200,{trips,bookings});
   }
   if(method==='POST'&&path==='/api/admin/trips'){
@@ -197,7 +213,14 @@ export function createApp(opts={}) {
     }else if(b.status==='completed'&&t.status==='active'){clearTracking(t.id);}
     else if(b.status==='cancelled'&&t.status==='scheduled'&&u.role==='admin'){clearTracking(t.id);db.prepare("UPDATE bookings SET status='cancelled' WHERE trip_id=? AND status IN ('requested','confirmed')").run(t.id);}
     else fail(409,'That trip action is not available.');
-    db.prepare('UPDATE trips SET status=? WHERE id=?').run(b.status,t.id);return send(res,200,{ok:true});
+    db.prepare('UPDATE trips SET status=?,phase=? WHERE id=?').run(b.status,b.status==='active'?'outbound':b.status==='completed'?'completed':'not_started',t.id);return send(res,200,{ok:true});
+  }
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/phase$/))){
+    claim(req,'driver');const t=requireTrip(m[1]),b=await body(req);
+    if(!u.approved||t.driver_id!==u.id)fail(403,'Only the assigned approved driver can update trip progress.');
+    const next={outbound:'at_resort',at_resort:'returning'};
+    if(t.status!=='active'||next[t.phase]!==b.phase)fail(409,'This trip phase is not available.');
+    db.prepare('UPDATE trips SET phase=? WHERE id=?').run(b.phase,t.id);return send(res,200,{ok:true,phase:b.phase});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/sharing$/))){
     claim(req,'driver');const t=requireTrip(m[1]),b=await body(req);if(!u.approved||t.driver_id!==u.id)fail(403,'Not your assigned trip.');
@@ -210,11 +233,11 @@ export function createApp(opts={}) {
     claim(req,'driver');const t=requireTrip(m[1]),b=await body(req),r=db.prepare('SELECT * FROM tracking WHERE trip_id=?').get(t.id);
     if(!u.approved||t.driver_id!==u.id||t.status!=='active'||!r?.sharing||r.driver_id!==u.id)fail(403,'Location sharing is not authorized.');
     if(!validPosition(b))fail(400,'Invalid GPS reading.');
-    if(r.updated&&Date.now()-Date.parse(r.updated)<3000)return send(res,200,{ok:true,throttled:true});
-    db.prepare('UPDATE tracking SET lat=?,lon=?,accuracy=?,updated=? WHERE trip_id=?').run(b.lat,b.lon,b.accuracy,now(),t.id);
+    const observed=capturedAt(b);if(r.updated&&(Date.parse(observed)<=Date.parse(r.updated)||Date.now()-Date.parse(r.updated)<3000))return send(res,200,{ok:true,throttled:true,updated:r.updated});
+    db.prepare('UPDATE tracking SET lat=?,lon=?,accuracy=?,updated=? WHERE trip_id=?').run(b.lat,b.lon,b.accuracy,observed,t.id);
     return send(res,200,{ok:true});
   }
-  if(method==='GET'&&(m=path.match(/^\/api\/trips\/([^/]+)\/location$/))){const t=requireTrip(m[1]);if(!canTrack(u,t))fail(403,'Only authorized trip participants can see location.');return send(res,200,{location:loc(t.id)});}
+  if(method==='GET'&&(m=path.match(/^\/api\/trips\/([^/]+)\/location$/))){const t=requireTrip(m[1]);if(!canTrack(u,t))fail(403,'Only authorized trip participants can see location.');return send(res,200,tripGPS(t.id));}
   return send(res,404,{error:'Not found'});
  }catch(e){if(!e.status)console.error('Request failed',e.message);if(!res.headersSent)return send(res,e.status||500,{error:e.status?e.message:'Unexpected server error.'});res.end();}
  });

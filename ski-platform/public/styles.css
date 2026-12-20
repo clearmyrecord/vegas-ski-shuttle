@@ -5,3 +5,24 @@
 .tile-layer{position:absolute;inset:0;overflow:hidden;pointer-events:none}.map .pin,.map .pin-label,.map .map-key{z-index:2}.map .map-key{max-width:calc(100% - 16px)}.hint a{color:var(--blue)}
 
 .assignment-label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:9px 0 4px}
+
+/* Dispatch v0.2: actionable live-status dashboard. */
+.sync-tools{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex:none}
+.sync-state{font-size:11px;color:var(--green);font-weight:700}
+.sync-state.offline{color:var(--orange)}
+.fleet-list{display:grid;gap:7px;margin-bottom:12px}
+button.fleet-row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f7fafc;border:1px solid var(--line);color:var(--ink);padding:11px;text-align:left}
+button.fleet-row:hover,button.fleet-row.selected{background:var(--soft);border-color:#79bad6}
+.fleet-row strong,.fleet-row small{display:block}.fleet-row small{color:var(--muted);font-size:11px;font-weight:500}
+.gps-chip{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:6px 8px;background:#edf1f5;color:#4a6173;font-size:11px;font-weight:750;white-space:nowrap}
+.gps-dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.gps-chip.live{color:var(--green);background:#e0f4ea}
+.gps-chip.delayed,.gps-chip.waiting{color:#925209;background:#fff0da}
+.gps-chip.stale,.gps-chip.disconnected{color:#a83836;background:#fbe7e6}
+.gps-health{margin:0 0 16px;padding:12px;border:1px solid #aadcca;border-radius:9px;background:#e8f8f0;color:#176647;font-weight:700;font-size:13px}
+.gps-health.warning{background:#fff4e5;color:#95520b;border-color:#e8c88c}
+.phase-line{background:#eef7fc;border-left:3px solid #0e9cd2;color:#155779;font-size:13px;padding:8px 10px;border-radius:5px;font-weight:700}
+.map{height:clamp(290px,40vw,420px)}
+.map-meta .gps-fix{line-height:1.8;font-variant-numeric:tabular-nums}
+.map-meta .gps-fix .gps-chip{margin-bottom:4px;font-size:11px;line-height:1.2}
+@media(max-width:500px){.sync-tools{max-width:115px}.sync-state{text-align:right;line-height:1.3}.map{height:300px}.fleet-row .gps-chip{font-size:10px}.driver-info button,.trip button,.map-tools button{min-height:44px}.map-tools select{min-width:130px}.fleet-row small{overflow-wrap:anywhere}}
