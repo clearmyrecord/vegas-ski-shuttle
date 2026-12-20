@@ -115,3 +115,16 @@
 .request-actions .text-request:hover,.request-actions .text-request:focus-visible{background:#234b65;border-color:#234b65;color:#fff}
 .request-actions button:focus-visible,.booking-contact-options a:focus-visible{outline:3px solid #1475a0;outline-offset:3px}
 @media(max-width:620px){.request-actions{grid-template-columns:1fr;gap:8px}.request-actions .form-submit{min-height:54px;font-size:14px}.copy-request{min-height:44px}.booking-form-hint{font-size:14px}.field-row{gap:12px}.booking-section{scroll-margin-top:15px}.quick-field select,.quick-field input{min-height:44px}}
+
+/* Mountain contact availability and booking-form-first guidance */
+.mountain-contact-notice{background:#fff3ec;color:#102331;border-bottom:1px solid #e7bba9;border-top:3px solid var(--orange)}
+.mountain-contact-inner{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:14px}
+.mountain-contact-inner p{font:500 14px/1.5 "DM Sans",Arial,sans-serif;margin:0;max-width:900px}
+.mountain-contact-inner strong{font-weight:800}
+.mountain-contact-cta{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex-shrink:0;min-height:44px;padding:11px 15px;background:var(--night);color:#fff;font:800 12px/1.25 "Outfit",Arial,sans-serif;text-align:center}
+.mountain-contact-cta span{color:var(--orange);font-size:17px}
+.mountain-contact-cta:hover,.mountain-contact-cta:focus-visible{background:#234b65}
+.mountain-form-note{background:#fff3ec;border-left:3px solid var(--orange);padding:15px 16px;margin:0 0 18px;color:#102331;font:500 14px/1.55 "DM Sans",Arial,sans-serif}
+.mountain-form-note strong{display:block;font-weight:800;margin-bottom:4px}
+.mountain-form-note p{margin:0}
+@media(max-width:620px){.mountain-contact-inner{align-items:stretch;flex-direction:column;gap:10px;padding-block:12px}.mountain-contact-inner p{font-size:13px;line-height:1.5}.mountain-contact-cta{width:100%}}

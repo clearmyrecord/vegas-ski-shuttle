@@ -23,7 +23,7 @@
  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
  <link rel="preconnect" href="https://images.unsplash.com">
  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
- <link rel="stylesheet" href="style-weather-v2.css?v=20261219-seo-mobile">
+ <link rel="stylesheet" href="style-weather-v2.css?v=20261219-mountain-contact">
  <style>
  .hero-show-promo{display:flex;flex-direction:column;gap:6px;max-width:570px;margin:20px 0 20px;padding:14px 18px;background:#ff7652;color:#071d30;border-left:5px solid #fff;box-shadow:0 8px 28px #07142135;text-decoration:none}
  .hero-show-promo .hero-show-label{font:900 9px "Outfit",sans-serif;letter-spacing:.12em;color:#0b2b41}
@@ -55,12 +55,12 @@
  <title>Las Vegas to Lee Canyon Shuttle | From $299 Round Trip | Ski.Vegas</title>
 <script src="/analytics.js?v=20261216" defer></script>
 </head>
-<body data-site-release="seo-mobile-20261219">
+<body data-site-release="mountain-contact-20261219">
  <a class="skip-link" href="#main">Skip to content</a>
  <div class="topbar">
  <div class="container topbar-inner">
  <span class="topbar-item"><span class="pulse-dot" aria-hidden="true"></span> DAILY LEE CANYON SKI SHUTTLES · FROM $299 ROUND TRIP</span>
- <a href="tel:+17026067136" class="topbar-phone">Questions? <strong>+1 (702) 606-7136</strong> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
+ <a href="tel:+17026067136" class="topbar-phone">Phone: <strong>+1 (702) 606-7136</strong> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
  </div>
  </div>
  <header class="site-header" id="top">
@@ -86,6 +86,8 @@
  </nav>
  </header>
  <main id="main">
+ <aside class="mountain-contact-notice" aria-label="Mountain contact information"><div class="container mountain-contact-inner"><p><strong>Mountain trips may mean limited cell service.</strong> We may not be able to answer calls or texts while we're on the mountain. Please complete the booking form and send your request. We'll get back to you as soon as we regain service.</p><a class="mountain-contact-cta" href="#booking">FILL OUT BOOKING FORM <span aria-hidden="true">↗</span></a></div></aside>
+ 
  <section class="hero" aria-labelledby="hero-heading">
  <div class="hero-photo" aria-hidden="true"></div><div class="hero-shade" aria-hidden="true"></div>
  <div class="hero-grain" aria-hidden="true"></div>
@@ -273,11 +275,11 @@
  <section class="booking-section section" id="booking"><div class="container booking-grid">
  <div class="booking-intro"><div class="eyebrow light"><span class="eyebrow-line"></span> YOUR NEXT MOUNTAIN DAY STARTS HERE</div><h2>LET'S GET<br><span>YOU UP THERE.</span></h2><p>Choose your destination, date and riders. Prepare your availability request and send it by text or email. No account or payment is required to inquire.</p>
  <div class="booking-perks"><div><span>↗</span> NO ACCOUNT REQUIRED</div><div><span>↗</span> HUMAN BOOKING CONFIRMATION</div><div><span>↗</span> NO PAYMENT ON THIS FORM</div></div>
- <div class="booking-contact"><span>HAVE A QUESTION?</span><a href="tel:+17026067136">+1 (702) 606-7136 <span>↗</span></a><a class="booking-text-link" href="sms:+17026067136">Text us instead <span>↗</span></a></div>
+ <div class="booking-contact"><span>PHONE &amp; TEXT (SUBJECT TO CELL SERVICE)</span><a href="tel:+17026067136">+1 (702) 606-7136 <span>↗</span></a><a class="booking-text-link" href="sms:+17026067136">Text a question <span>↗</span></a></div>
  </div>
  <div class="form-card">
  <div class="form-card-top"><div><span class="form-kicker">REQUEST AVAILABILITY</span><h3>LET'S PLAN YOUR TRIP.</h3></div><div class="form-badge">✳</div></div>
- <form id="bookingForm" novalidate><p class="booking-form-hint">* Required. Complete all required fields, including both your email address and phone number. Additional details are optional. When you finish, choose text or email and press Send in your messaging app.</p>
+ <form id="bookingForm" novalidate><div class="mountain-form-note" role="note"><strong>Booking form is the best way to reach us.</strong><p>Cell service may be limited while we are on the mountain. Complete the form, choose email or text, and press Send in your messaging app. We’ll get back to you as soon as we regain service.</p></div><p class="booking-form-hint">* Required. Complete all required fields, including both your email address and phone number. Additional details are optional. When you finish, choose text or email and press Send in your messaging app.</p>
  <p id="hotelReferralHint" class="booking-form-hint" hidden></p>
  <div class="field-row"><label>DESTINATION <span>*</span><select id="destination" name="destination" required><option value="Lee Canyon">Lee Canyon</option><option value="Brian Head">Brian Head, Utah</option><option value="Arizona Snowbowl">Arizona Snowbowl</option></select></label><label>PREFERRED DATE <span>*</span><input type="date" id="tripDate" name="tripDate" required></label></div>
  <div class="field-row"><label>NUMBER OF RIDERS <span>*</span><select id="riders" name="riders" required><option value="1">1 rider</option><option value="2" selected>2 riders</option><option value="3">3 riders</option><option value="4">4 riders</option></select></label><label>YOUR NAME <span>*</span><input type="text" id="name" name="name" placeholder="Full name" autocomplete="name" required></label></div>
@@ -302,8 +304,9 @@
  </div>
  </div></section>
 
- <section class="faq-section section" id="faq"><div class="container faq-grid"><div><div class="eyebrow dark"><span class="eyebrow-line"></span> GOOD TO KNOW</div><h2>QUESTIONS?<br><span>WE GOT YOU.</span></h2><p class="faq-help">Still need answers?<br><a href="tel:+17026067136">Give us a call ↗</a></p></div>
+ <section class="faq-section section" id="faq"><div class="container faq-grid"><div><div class="eyebrow dark"><span class="eyebrow-line"></span> GOOD TO KNOW</div><h2>QUESTIONS?<br><span>WE GOT YOU.</span></h2><p class="faq-help">Still need answers? Use the <a href="#booking">booking form ↗</a> for the best way to reach us, even when we are on the mountain.</p></div>
  <div class="accordion">
+ <details><summary>What if I can’t reach you by phone?<span>+</span></summary><p>We may have limited or no cellular service while operating mountain trips. Please complete the <a href="#booking">booking form</a>, send your prepared request by email or text, and we’ll get back to you as soon as service is available again.</p></details>
  <details><summary>Is my seat confirmed when I fill out the form?<span>+</span></summary><p>No. This website helps you prepare an availability inquiry through your email or text messaging app. Your reservation is only confirmed after our team responds with pickup details and any applicable payment instructions.</p></details>
  <details><summary>How do I get from the Las Vegas Strip to Lee Canyon without a rental car?<span>+</span></summary><p>Request our private <a href="/lee-canyon-shuttle.html">Las Vegas to Lee Canyon shuttle</a> for a ski or snowboard day trip. Planned departures are 8 AM from Las Vegas and 5 PM from the mountain, with pickup arrangements and availability confirmed before payment. Transportation is separate from lift tickets and rentals.</p></details>
  <details><summary>Are daily lift tickets and rentals included?<span>+</span></summary><p>No. Ski.Vegas is designed for single-day riders: the round-trip package covers shuttle transportation and eligible confirmed hosted-show admission, not admission to ski lifts. Purchase a daily lift ticket for your travel date, plus any rentals or lessons, directly through <a href="https://store.leecanyonlv.com/" target="_blank" rel="noopener noreferrer">Lee Canyon's official ticket store</a>. Prices vary by date.</p></details>
@@ -315,7 +318,7 @@
  </div>
  </div></section>
  </main>
- <footer class="site-footer"><div class="container"><div class="footer-main"><div class="footer-lead"><a href="#top" class="brand footer-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 58 53" fill="none"><path d="M4 42 20 17l9 13L40 8l15 34" stroke="#F7FCFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="m30 24 10-16 9 24" stroke="#FF6744" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 49h51" stroke="#FF6744" stroke-width="5" stroke-linecap="round"/></svg></span><span class="brand-copy"><strong>VEGAS<span>SKI</span>SHUTTLE</strong><small>SKI & SNOWBOARDING TRANSPORTATION</small></span></a><p>THE PRICE IS A GAMBLE.<br>YOUR RIDE ISN'T.</p></div><div class="footer-links"><span>EXPLORE</span><a href="#destinations">Destinations</a><a href="#pricing">Pricing</a><a href="#weather">Weather</a><a href="#local-attractions">Local sights</a><a href="#vegas-shows">Show perks</a><a href="#how-it-works">How it works</a><a href="#schedule">The day</a><a href="#faq">FAQs</a></div><div class="footer-links"><span>GET IN TOUCH</span><a href="tel:+17026067136">+1 (702) 606-7136</a><a href="mailto:Booking@ski.vegas?subject=Vegas%20Ski%20Shuttle%20Question">Email our team</a><a href="sms:+17026067136">Text our team</a><a href="#booking">Request availability</a></div></div><div class="footer-bottom"><span>© <span id="year">2026</span> VEGAS SKI & SNOWBOARDING SHUTTLE</span><span>INDEPENDENT TRANSPORTATION · NOT AFFILIATED WITH SKI RESORT OPERATORS</span><div><a href="privacy.html">PRIVACY</a><a href="terms.html">TERMS OF USE</a><a href="photo-credits.html">PHOTO CREDITS</a><a href="#top">BACK TO TOP ↑</a></div></div></div></footer>
+ <footer class="site-footer"><div class="container"><div class="footer-main"><div class="footer-lead"><a href="#top" class="brand footer-brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 58 53" fill="none"><path d="M4 42 20 17l9 13L40 8l15 34" stroke="#F7FCFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="m30 24 10-16 9 24" stroke="#FF6744" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 49h51" stroke="#FF6744" stroke-width="5" stroke-linecap="round"/></svg></span><span class="brand-copy"><strong>VEGAS<span>SKI</span>SHUTTLE</strong><small>SKI & SNOWBOARDING TRANSPORTATION</small></span></a><p>THE PRICE IS A GAMBLE.<br>YOUR RIDE ISN'T.</p></div><div class="footer-links"><span>EXPLORE</span><a href="#destinations">Destinations</a><a href="#pricing">Pricing</a><a href="#weather">Weather</a><a href="#local-attractions">Local sights</a><a href="#vegas-shows">Show perks</a><a href="#how-it-works">How it works</a><a href="#schedule">The day</a><a href="#faq">FAQs</a></div><div class="footer-links"><span>GET IN TOUCH</span><a href="#booking">Booking form (preferred)</a><a href="tel:+17026067136">+1 (702) 606-7136</a><a href="mailto:Booking@ski.vegas?subject=Vegas%20Ski%20Shuttle%20Question">Email our team</a><a href="sms:+17026067136">Text our team</a></div></div><div class="footer-bottom"><span>© <span id="year">2026</span> VEGAS SKI & SNOWBOARDING SHUTTLE</span><span>INDEPENDENT TRANSPORTATION · NOT AFFILIATED WITH SKI RESORT OPERATORS</span><div><a href="privacy.html">PRIVACY</a><a href="terms.html">TERMS OF USE</a><a href="photo-credits.html">PHOTO CREDITS</a><a href="#top">BACK TO TOP ↑</a></div></div></div></footer>
  <nav class="mobile-sticky mobile-conversion" id="mobileSticky" aria-label="Quick contact"><a class="contact-shortcut" href="tel:+17026067136">CALL</a><a class="contact-shortcut" href="sms:+17026067136">TEXT</a><a href="#booking">REQUEST A RIDE ↗</a></nav>
 <script>
 (function(){
