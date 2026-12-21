@@ -65,6 +65,21 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  await call(response,{cookie:driver,body:{response:'declined'},status:409});
  await call('/trips/'+t+'/status',{cookie:driver,body:{status:'active'},status:409});
  await call('/bookings/'+b+'/status',{cookie:admin,body:{status:'confirmed'}});
+ const boarding='/trips/'+t+'/boarding', check={booking_id:b,leg:'outbound',checkedIn:true};
+ await call(boarding,{cookie:otherDriver,body:check,status:403});
+ await call(boarding,{cookie:pax,body:check,status:403});
+ await call(boarding,{cookie:admin,body:check,status:403});
+ await call(boarding,{cookie:driver,body:{...check,leg:'return'},status:409});
+ await call(boarding,{cookie:driver,body:{...check,checkedIn:'true'},status:400});
+ await call(boarding,{cookie:driver,body:{...check,booking_id:'not-a-reservation'},status:404});
+ const marked=(await call(boarding,{cookie:driver,body:check})).json;
+ assert.deepEqual(marked.boarding,{confirmed:4,outbound:4,return:0});
+ assert.equal((await call(boarding,{cookie:driver,body:check})).json.checkedAt,marked.checkedAt);
+ assert.equal((await call('/dashboard',{cookie:driver})).json.trips[0].passengers[0].outbound_checked_in_at,marked.checkedAt);
+ assert.equal((await call('/dashboard',{cookie:admin})).json.trips.find(tr=>tr.id===t).boarding.outbound,4);
+ assert.equal((await call(boarding,{cookie:driver,body:{...check,checkedIn:false}})).json.boarding.outbound,0);
+ await call(boarding,{cookie:driver,body:check});
+
  await call('/trips/'+t+'/status',{cookie:otherDriver,body:{status:'active'},status:403});
  await call('/trips/'+t+'/sharing',{cookie:driver,body:{enabled:true,consent:true},status:409});
  await call('/gps-test/sharing',{cookie:driver,body:{enabled:true,consent:true}});
@@ -75,6 +90,10 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  await call(phase,{cookie:pax,body:{phase:'at_resort'},status:403});
  await call(phase,{cookie:driver,body:{phase:'returning'},status:409});
  await call(phase,{cookie:driver,body:{phase:'at_resort'}});
+ await call(boarding,{cookie:driver,body:check,status:409});
+ const returnCheck={...check,leg:'return'};
+ assert.deepEqual((await call(boarding,{cookie:driver,body:returnCheck})).json.boarding,{confirmed:4,outbound:4,return:4});
+
  assert.equal((await call('/dashboard',{cookie:pax})).json.bookings.find(bk=>bk.trip_id===t).phase,'at_resort');
  await call(phase,{cookie:driver,body:{phase:'returning'}});
  assert.equal((await call('/dashboard',{cookie:admin})).json.trips.find(tr=>tr.id===t).phase,'returning');
@@ -112,6 +131,7 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  assert.equal((await call('/trips/'+t+'/location',{cookie:pax})).json.gpsStatus,'off');
  const driverAgain=(await call('/login',{body:{email:'driver@example.test',password:'TestOnlyPass!12345'}})).cookie;
  await call('/trips/'+t+'/status',{cookie:driverAgain,body:{status:'completed'}});
+ await call(boarding,{cookie:driverAgain,body:{...check,leg:'return'},status:409});
  assert.equal((await call('/trips/'+t+'/location',{cookie:pax})).json.location,null);
  await call('/trips/'+t+'/location',{cookie:driverAgain,body:{lat:36.14,lon:-115.16,accuracy:14},status:403});
  await call('/logout',{cookie:outsider,body:{}});
@@ -120,6 +140,7 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  server=createApp({dbPath});await start();
  const adminAgain=(await call('/login',{body:{email:'dispatch@example.test',password:'TestOnlyPass!12345'}})).cookie;
  assert.equal((await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t).status,'completed');
+ assert.deepEqual((await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t).boarding,{confirmed:4,outbound:4,return:4});
  }finally{await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -184,3 +205,4 @@ test('standalone GPS test needs driver approval and consent, isolates access, ex
   assert.equal((await call('/gps-test/active',admin)).payload.gpsTests.length,0);
  }finally{Date.now=actualNow;await new Promise(r=>server.close(r));}
 });
+

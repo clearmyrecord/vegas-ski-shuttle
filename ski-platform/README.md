@@ -41,3 +41,12 @@ All accounts, sessions (hashed tokens), trips and bookings are server-side in SQ
 - Confirm transportation regulatory authority (including interstate routes if applicable), independent driver/employee/legal model, commercial insurance, credential screening and resort pickup agreements before accepting commercial trips. Do not launch commercial service on this pilot.
 
 This branch is intended only for the isolated staging deployment. It does not activate production bookings, process payments, or change the public website.
+
+
+## Driver console v0.3
+
+The mobile driver view prioritizes live trips, offers, upcoming rides and collapsed history. Once an assignment is accepted, the driver can call a confirmed passenger, open navigation to the pickup or resort, and check in each full booking party separately on both outbound and return legs. Dispatch sees the corresponding seat totals as the dashboard refreshes. Check-ins are server-side and idempotent; only the approved assigned driver can manage them, within the appropriate trip phase. A canceled/rebooked reservation or changed assignment clears the affected check-ins. Incomplete boarding prompts the driver to resolve the discrepancy with dispatch before proceeding. Booking-party totals are not individual passenger attendance or payment confirmation.
+
+Trip changes require connectivity and are never falsely queued as saved offline. GPS retains its existing freshness and explicit consent safeguards; no native background tracking or navigation is provided. Buttons, trip progress, GPS status, and connection warnings are sized for the mobile driver view. Navigation links open Google Maps and transmit the selected destination only when tapped.
+
+New SQLite columns migrate automatically without altering existing trips or reservations on a durable database. Free Render instances remain ephemeral.

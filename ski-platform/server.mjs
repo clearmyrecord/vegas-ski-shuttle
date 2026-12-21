@@ -40,6 +40,16 @@ export function createApp(opts={}) {
    db.exec("ALTER TABLE trips ADD COLUMN phase TEXT NOT NULL DEFAULT 'not_started' CHECK(phase IN ('not_started','outbound','at_resort','returning','completed'))");
    db.exec("UPDATE trips SET phase=CASE WHEN status='active' THEN 'outbound' WHEN status='completed' THEN 'completed' ELSE 'not_started' END");
  }
+ // Additive migration: retain trips and bookings on durable databases.
+ for(const column of ['outbound_checked_in_at','return_checked_in_at']){
+   if(!db.prepare('PRAGMA table_info(bookings)').all().some(c=>c.name===column))db.exec('ALTER TABLE bookings ADD COLUMN '+column+' TEXT');
+ }
+ const clearCheckins=t=>db.prepare('UPDATE bookings SET outbound_checked_in_at=NULL,return_checked_in_at=NULL WHERE trip_id=?').run(t);
+ const manifest=t=>db.prepare("SELECT b.id,b.seats,u.name,u.phone,b.outbound_checked_in_at,b.return_checked_in_at FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed' ORDER BY u.name").all(t);
+ const boarding=t=>{
+   const parties=manifest(t);
+   return {confirmed:parties.reduce((sum,p)=>sum+p.seats,0),outbound:parties.reduce((sum,p)=>sum+(p.outbound_checked_in_at?p.seats:0),0),return:parties.reduce((sum,p)=>sum+(p.return_checked_in_at?p.seats:0),0)};
+ };
  const adminEmail=email(opts.adminEmail||process.env.ADMIN_EMAIL);
  const adminPassword=opts.adminPassword||process.env.ADMIN_PASSWORD||'';
  if(!db.prepare("SELECT 1 FROM users WHERE role='admin'").get()){
@@ -144,13 +154,13 @@ export function createApp(opts={}) {
   }
   if(method==='GET'&&path==='/api/dashboard'){
     if(u.role==='admin'){
-      const trips=db.prepare('SELECT * FROM trips ORDER BY departure').all().map(t=>({...tripView(t,u.role),...tripGPS(t.id)}));
+      const trips=db.prepare('SELECT * FROM trips ORDER BY departure').all().map(t=>({...tripView(t,u.role),...tripGPS(t.id),boarding:boarding(t.id)}));
       const drivers=db.prepare("SELECT id,name,email,phone,vehicle,capacity,approved,created FROM users WHERE role='driver' ORDER BY created DESC").all();
       const bookings=db.prepare('SELECT b.*,u.name passenger,u.email,u.phone,t.destination,t.departure FROM bookings b JOIN users u ON u.id=b.passenger_id JOIN trips t ON t.id=b.trip_id ORDER BY b.created DESC').all();
       const gpsTests=db.prepare('SELECT * FROM gps_tests WHERE expires>? ORDER BY started DESC').all(Date.now()).map(testView);return send(res,200,{trips,drivers,bookings,gpsTests});
     }
     if(u.role==='driver'){
-      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),...tripGPS(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,passengers:t.assignment_status==='accepted'?db.prepare("SELECT b.seats,u.name,u.phone FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed'").all(t.id):[]})):[];
+      const trips=u.approved?db.prepare('SELECT * FROM trips WHERE driver_id=? ORDER BY departure').all(u.id).map(t=>({...tripView(t,u.role),...tripGPS(t.id),sharing:!!db.prepare('SELECT sharing FROM tracking WHERE trip_id=?').get(t.id)?.sharing,boarding:t.assignment_status==='accepted'?boarding(t.id):null,passengers:t.assignment_status==='accepted'?manifest(t.id):[]})):[];
       const gpsTest=u.approved?testRecord(u.id):null;return send(res,200,{trips,gpsTests:gpsTest?[testView(gpsTest)]:[],viewer:u});
     }
     const trips=db.prepare("SELECT * FROM trips WHERE status='scheduled' AND departure>? ORDER BY departure").all(now()).map(t=>tripView(t,u.role));
@@ -170,11 +180,11 @@ export function createApp(opts={}) {
   }
   if(method==='POST'&&(m=path.match(/^\/api\/admin\/trips\/([^/]+)\/assign$/))){
     claim(req,'admin');const b=await body(req),t=requireTrip(m[1]);if(t.status!=='scheduled')fail(409,'Only scheduled trips can be reassigned.');
-    if(!b.driver_id){db.prepare("UPDATE trips SET driver_id=NULL,assignment_status='unassigned' WHERE id=?").run(t.id);clearTracking(t.id);return send(res,200,{ok:true});}
+    if(!b.driver_id){db.prepare("UPDATE trips SET driver_id=NULL,assignment_status='unassigned' WHERE id=?").run(t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true});}
     const d=getUser(b.driver_id);if(!d||d.role!=='driver'||!d.approved||d.capacity<t.capacity)fail(400,'Choose an approved driver with enough seats.');
     if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND id<>? AND status IN ('scheduled','active') AND assignment_status IN ('pending','accepted') AND departure<? AND return_time>?").get(d.id,t.id,t.return_time,t.departure))fail(409,'Driver has an overlapping trip.');
     if(t.driver_id===d.id&&['pending','accepted'].includes(t.assignment_status))return send(res,200,{ok:true,assignment_status:t.assignment_status});
-    db.prepare("UPDATE trips SET driver_id=?,assignment_status='pending' WHERE id=?").run(d.id,t.id);clearTracking(t.id);return send(res,200,{ok:true,assignment_status:'pending'});
+    db.prepare("UPDATE trips SET driver_id=?,assignment_status='pending' WHERE id=?").run(d.id,t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true,assignment_status:'pending'});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/assignment-response$/))){
     claim(req,'driver');const b=await body(req),t=requireTrip(m[1]);
@@ -191,8 +201,8 @@ export function createApp(opts={}) {
     const existing=db.prepare('SELECT * FROM bookings WHERE trip_id=? AND passenger_id=?').get(t.id,u.id);
     if(existing&&existing.status!=='cancelled')fail(409,'You already requested this trip.');
     const uid=existing?.id||id();
-    if(existing)db.prepare("UPDATE bookings SET seats=?,status='requested',created=? WHERE id=?").run(seats,now(),uid);
-    else db.prepare("INSERT INTO bookings VALUES(?,?,?,?,'requested',?)").run(uid,t.id,u.id,seats,now());
+    if(existing)db.prepare("UPDATE bookings SET seats=?,status='requested',created=?,outbound_checked_in_at=NULL,return_checked_in_at=NULL WHERE id=?").run(seats,now(),uid);
+    else db.prepare("INSERT INTO bookings(id,trip_id,passenger_id,seats,status,created) VALUES(?,?,?,?,'requested',?)").run(uid,t.id,u.id,seats,now());
     return send(res,201,{id:uid,status:'requested'});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/bookings\/([^/]+)\/status$/))){
@@ -201,7 +211,21 @@ export function createApp(opts={}) {
     if(b.status==='confirmed'){claim(req,'admin');if(r.status!=='requested'||!t.driver_id||t.assignment_status!=='accepted')fail(409,'The assigned driver must accept before reservations can be confirmed.');}
     else if(b.status==='cancelled'){if(u.role!=='admin'&&(u.role!=='passenger'||u.id!==r.passenger_id))fail(403,'Access denied.');if(!['requested','confirmed'].includes(r.status))fail(409,'Booking already closed.');}
     else fail(400,'Invalid booking status.');
-    db.prepare('UPDATE bookings SET status=? WHERE id=?').run(b.status,r.id);return send(res,200,{ok:true});
+    db.prepare('UPDATE bookings SET status=?,outbound_checked_in_at=NULL,return_checked_in_at=NULL WHERE id=?').run(b.status,r.id);return send(res,200,{ok:true});
+  }
+  // A check-in records that the full booked party is aboard for that leg, not payment.
+  if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/boarding$/))){
+    claim(req,'driver');const b=await body(req),t=requireTrip(m[1]);
+    if(!u.approved||t.driver_id!==u.id||t.assignment_status!=='accepted')fail(403,'Only the assigned approved driver can check in passengers.');
+    if(!['outbound','return'].includes(b.leg)||typeof b.checkedIn!=='boolean'||typeof b.booking_id!=='string')fail(400,'Choose a boarding leg and check-in status.');
+    const allowed=b.leg==='outbound'?(t.status==='scheduled'||(t.status==='active'&&t.phase==='outbound')):t.status==='active'&&['at_resort','returning'].includes(t.phase);
+    if(!allowed)fail(409,'Boarding for this leg is not available.');
+    const r=db.prepare("SELECT * FROM bookings WHERE id=? AND trip_id=? AND status='confirmed'").get(b.booking_id,t.id);
+    if(!r)fail(404,'Confirmed reservation not found.');
+    const col=b.leg==='outbound'?'outbound_checked_in_at':'return_checked_in_at';
+    const checkedAt=b.checkedIn?(r[col]||now()):null;
+    db.prepare('UPDATE bookings SET '+col+'=? WHERE id=?').run(checkedAt,r.id);
+    return send(res,200,{ok:true,checkedAt,boarding:boarding(t.id)});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/status$/))){
     const t=requireTrip(m[1]),b=await body(req);if(u.role!=='admin'&&!(u.role==='driver'&&u.approved&&t.driver_id===u.id))fail(403,'Access denied.');
@@ -246,3 +270,4 @@ export function createApp(opts={}) {
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){const port=Number(process.env.PORT||3000);const server=createApp();server.listen(port,'0.0.0.0',()=>console.log('Ski.Vegas dispatch listening on '+port));process.on('SIGTERM',()=>server.close(()=>process.exit(0)));process.on('SIGINT',()=>server.close(()=>process.exit(0)));}
+
