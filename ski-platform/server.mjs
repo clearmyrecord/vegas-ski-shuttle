@@ -9,7 +9,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 const now = () => new Date(Date.now()).toISOString();
 const id = () => randomUUID();
 const hash = x => createHash('sha256').update(x).digest('hex');
-const DEST = ['Lee Canyon','Brian Head','Arizona Snowbowl'];
+const DEST = ["Lee Canyon", "Brian Head", "Arizona Snowbowl", "Red Rock Canyon", "Mount Charleston", "Frenchman Mountain", "Valley of Fire", "Lake Mead", "Hoover Dam", "Seven Magic Mountains", "Gold Strike Hot Springs", "Arizona Hot Spring", "Hoover Dam & Black Canyon Kayaking", "Death Valley National Park", "Bryce Canyon National Park", "Zion National Park", "Grand Canyon West", "Grand Canyon South Rim"];
 const fail = (status, message) => {throw Object.assign(new Error(message),{status});};
 const clean = (v, max=160) => typeof v === 'string' ? v.trim().slice(0,max) : '';
 const email = v => clean(v,254).toLowerCase();
@@ -43,6 +43,11 @@ export function createApp(opts={}) {
  // Additive migration: retain trips and bookings on durable databases.
  for(const column of ['outbound_checked_in_at','return_checked_in_at']){
    if(!db.prepare('PRAGMA table_info(bookings)').all().some(c=>c.name===column))db.exec('ALTER TABLE bookings ADD COLUMN '+column+' TEXT');
+ }
+ // Nullable timestamps preserve older trips without inventing historical event times.
+ const tripColumns={destination_meeting:"TEXT NOT NULL DEFAULT ''",assignment_response_at:'TEXT',started_at:'TEXT',arrived_at:'TEXT',return_started_at:'TEXT',completed_at:'TEXT',cancelled_at:'TEXT'};
+ for(const [column,definition] of Object.entries(tripColumns)){
+   if(!db.prepare('PRAGMA table_info(trips)').all().some(c=>c.name===column))db.exec('ALTER TABLE trips ADD COLUMN '+column+' '+definition);
  }
  const clearCheckins=t=>db.prepare('UPDATE bookings SET outbound_checked_in_at=NULL,return_checked_in_at=NULL WHERE trip_id=?').run(t);
  const manifest=t=>db.prepare("SELECT b.id,b.seats,u.name,u.phone,b.outbound_checked_in_at,b.return_checked_in_at FROM bookings b JOIN users u ON u.id=b.passenger_id WHERE b.trip_id=? AND b.status='confirmed' ORDER BY u.name").all(t);
@@ -99,7 +104,7 @@ export function createApp(opts={}) {
  try{
   const url=new URL(req.url,'http://localhost'), path=url.pathname, method=req.method;
   res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
-  if(method==='GET'&&path==='/api/health'){db.prepare('SELECT 1').get();return send(res,200,{ok:true,mode:'staging'});}
+  if(method==='GET'&&path==='/api/health'){db.prepare('SELECT 1').get();return send(res,200,{ok:true,mode:'staging',version:'0.4.0'});}
   res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','geolocation=(self)');
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://tile.openstreetmap.org; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
   if(!path.startsWith('/api/')){
@@ -164,13 +169,14 @@ export function createApp(opts={}) {
       const gpsTest=u.approved?testRecord(u.id):null;return send(res,200,{trips,gpsTests:gpsTest?[testView(gpsTest)]:[],viewer:u});
     }
     const trips=db.prepare("SELECT * FROM trips WHERE status='scheduled' AND departure>? ORDER BY departure").all(now()).map(t=>tripView(t,u.role));
-    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.departure,t.return_time,t.status trip_status,t.driver_id,t.assignment_status,t.price,t.phase FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id&&b.assignment_status==='accepted'?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,...(b.status==='confirmed'?tripGPS(b.trip_id):gpsState(null,false))}));
+    const bookings=db.prepare('SELECT b.*,t.destination,t.pickup,t.destination_meeting,t.departure,t.return_time,t.status trip_status,t.driver_id,t.assignment_status,t.price,t.phase FROM bookings b JOIN trips t ON t.id=b.trip_id WHERE b.passenger_id=? ORDER BY b.created DESC').all(u.id).map(b=>({...b,driver:b.status==='confirmed'&&b.driver_id&&b.assignment_status==='accepted'?(()=>{const d=getUser(b.driver_id);return {name:d.name,vehicle:d.vehicle};})():null,...(b.status==='confirmed'?tripGPS(b.trip_id):gpsState(null,false))}));
     return send(res,200,{trips,bookings});
   }
   if(method==='POST'&&path==='/api/admin/trips'){
-    claim(req,'admin');const b=await body(req), pickup=clean(b.pickup), dest=clean(b.destination), dep=Date.parse(b.departure), ret=Date.parse(b.return_time), cap=Number(b.capacity), price=Number(b.price);
+    claim(req,'admin');const b=await body(req), pickup=clean(b.pickup), meeting=clean(b.destination_meeting), dest=clean(b.destination), dep=Date.parse(b.departure), ret=Date.parse(b.return_time), cap=Number(b.capacity), price=Number(b.price);
     if(!DEST.includes(dest)||!pickup||!Number.isFinite(dep)||!Number.isFinite(ret)||dep<=Date.now()||ret<=dep||!Number.isInteger(cap)||cap<1||cap>30||!Number.isInteger(price)||price<0||price>1000000)fail(400,'Check destination, future departure/return, capacity and price.');
-    const uid=id();db.prepare('INSERT INTO trips(id,destination,pickup,departure,return_time,capacity,price,created) VALUES(?,?,?,?,?,?,?,?)').run(uid,dest,pickup,new Date(dep).toISOString(),new Date(ret).toISOString(),cap,price,now());return send(res,201,{id:uid});
+    if(dest==='Hoover Dam & Black Canyon Kayaking'&&!meeting)fail(400,'Enter the confirmed outfitter meeting point or launch location for kayaking.');
+    const uid=id();db.prepare('INSERT INTO trips(id,destination,pickup,destination_meeting,departure,return_time,capacity,price,created) VALUES(?,?,?,?,?,?,?,?,?)').run(uid,dest,pickup,meeting,new Date(dep).toISOString(),new Date(ret).toISOString(),cap,price,now());return send(res,201,{id:uid});
   }
   let m;
   if(method==='POST'&&(m=path.match(/^\/api\/admin\/drivers\/([^/]+)\/approval$/))){
@@ -180,11 +186,11 @@ export function createApp(opts={}) {
   }
   if(method==='POST'&&(m=path.match(/^\/api\/admin\/trips\/([^/]+)\/assign$/))){
     claim(req,'admin');const b=await body(req),t=requireTrip(m[1]);if(t.status!=='scheduled')fail(409,'Only scheduled trips can be reassigned.');
-    if(!b.driver_id){db.prepare("UPDATE trips SET driver_id=NULL,assignment_status='unassigned' WHERE id=?").run(t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true});}
+    if(!b.driver_id){db.prepare("UPDATE trips SET driver_id=NULL,assignment_status='unassigned',assignment_response_at=NULL WHERE id=?").run(t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true});}
     const d=getUser(b.driver_id);if(!d||d.role!=='driver'||!d.approved||d.capacity<t.capacity)fail(400,'Choose an approved driver with enough seats.');
     if(db.prepare("SELECT 1 FROM trips WHERE driver_id=? AND id<>? AND status IN ('scheduled','active') AND assignment_status IN ('pending','accepted') AND departure<? AND return_time>?").get(d.id,t.id,t.return_time,t.departure))fail(409,'Driver has an overlapping trip.');
     if(t.driver_id===d.id&&['pending','accepted'].includes(t.assignment_status))return send(res,200,{ok:true,assignment_status:t.assignment_status});
-    db.prepare("UPDATE trips SET driver_id=?,assignment_status='pending' WHERE id=?").run(d.id,t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true,assignment_status:'pending'});
+    db.prepare("UPDATE trips SET driver_id=?,assignment_status='pending',assignment_response_at=NULL WHERE id=?").run(d.id,t.id);clearTracking(t.id);clearCheckins(t.id);return send(res,200,{ok:true,assignment_status:'pending'});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/assignment-response$/))){
     claim(req,'driver');const b=await body(req),t=requireTrip(m[1]);
@@ -192,7 +198,7 @@ export function createApp(opts={}) {
     if(t.status!=='scheduled'||t.assignment_status!=='pending')fail(409,'This assignment is not awaiting a response.');
     if(!['accepted','declined'].includes(b.response))fail(400,'Accept or decline the assignment.');
     if(b.response==='accepted'&&Date.parse(t.return_time)<=Date.now())fail(409,'This trip has already ended.');
-    db.prepare('UPDATE trips SET assignment_status=? WHERE id=?').run(b.response,t.id);
+    db.prepare('UPDATE trips SET assignment_status=?,assignment_response_at=? WHERE id=?').run(b.response,now(),t.id);
     return send(res,200,{ok:true,assignment_status:b.response});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/book$/))){
@@ -237,14 +243,16 @@ export function createApp(opts={}) {
     }else if(b.status==='completed'&&t.status==='active'){clearTracking(t.id);}
     else if(b.status==='cancelled'&&t.status==='scheduled'&&u.role==='admin'){clearTracking(t.id);db.prepare("UPDATE bookings SET status='cancelled' WHERE trip_id=? AND status IN ('requested','confirmed')").run(t.id);}
     else fail(409,'That trip action is not available.');
-    db.prepare('UPDATE trips SET status=?,phase=? WHERE id=?').run(b.status,b.status==='active'?'outbound':b.status==='completed'?'completed':'not_started',t.id);return send(res,200,{ok:true});
+    const milestone=b.status==='active'?'started_at':b.status==='completed'?'completed_at':'cancelled_at';
+    db.prepare('UPDATE trips SET status=?,phase=?,'+milestone+'=? WHERE id=?').run(b.status,b.status==='active'?'outbound':b.status==='completed'?'completed':'not_started',now(),t.id);return send(res,200,{ok:true});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/phase$/))){
     claim(req,'driver');const t=requireTrip(m[1]),b=await body(req);
     if(!u.approved||t.driver_id!==u.id)fail(403,'Only the assigned approved driver can update trip progress.');
     const next={outbound:'at_resort',at_resort:'returning'};
     if(t.status!=='active'||next[t.phase]!==b.phase)fail(409,'This trip phase is not available.');
-    db.prepare('UPDATE trips SET phase=? WHERE id=?').run(b.phase,t.id);return send(res,200,{ok:true,phase:b.phase});
+    const milestone=b.phase==='at_resort'?'arrived_at':'return_started_at';
+    db.prepare('UPDATE trips SET phase=?,'+milestone+'=? WHERE id=?').run(b.phase,now(),t.id);return send(res,200,{ok:true,phase:b.phase});
   }
   if(method==='POST'&&(m=path.match(/^\/api\/trips\/([^/]+)\/sharing$/))){
     claim(req,'driver');const t=requireTrip(m[1]),b=await body(req);if(!u.approved||t.driver_id!==u.id)fail(403,'Not your assigned trip.');
@@ -270,4 +278,5 @@ export function createApp(opts={}) {
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){const port=Number(process.env.PORT||3000);const server=createApp();server.listen(port,'0.0.0.0',()=>console.log('Ski.Vegas dispatch listening on '+port));process.on('SIGTERM',()=>server.close(()=>process.exit(0)));process.on('SIGINT',()=>server.close(()=>process.exit(0)));}
+
 

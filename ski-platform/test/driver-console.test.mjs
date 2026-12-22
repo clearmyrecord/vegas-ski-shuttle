@@ -36,3 +36,34 @@ test('return leg offers separate boarding and undo, preserves the outbound count
  assert.match(markup,/Directions to return point/);
  assert.match(markup,/Start return trip/);
 });
+
+
+
+test('adventure routes use the dispatch-confirmed meeting point, show timestamps, and escape HTML',()=>{
+ const markup=render([trip('zion',{destination:'Zion National Park',destination_meeting:'Visitor Center & Gate',status:'active',phase:'outbound',assignment_response_at:'2030-12-21T13:00:00Z',started_at:'2030-12-21T15:00:00Z'})]);
+ assert.match(markup,/Zion National Park/);
+ assert.match(markup,/Visitor Center &amp; Gate/);
+ assert.match(markup,/destination=Visitor%20Center%20%26%20Gate/);
+ assert.match(markup,/Actual trip milestones · 2/);
+ assert.match(markup,/Outbound started/);
+ assert.match(markup,/Arrived at destination/);
+ const canyon=render([trip('west',{destination:'Grand Canyon West',status:'active',phase:'outbound'})]);
+ assert.match(canyon,/destination=Grand%20Canyon%20West%2C%20Arizona/);
+});
+
+test('dispatch attention flags urgent departures, incomplete boarding and stale GPS without inventing history',()=>{
+ const main={innerHTML:''},context=vm.createContext({document:{querySelector:s=>s==='#main'?main:null},console,Date,Intl,navigator:{onLine:true},trips:[
+  trip('late',{assignment_status:'pending',departure:'2030-12-21T15:00:00Z'}),
+  trip('return',{status:'active',phase:'at_resort',gpsStatus:'stale',departure:'2030-12-21T06:00:00Z',return_time:'2030-12-21T15:00:00Z',boarding:{confirmed:2,outbound:2,return:0}}),
+  trip('fine',{departure:'2030-12-22T14:00:00Z'}),
+  trip('ended',{status:'completed',departure:'2030-12-21T06:00:00Z'})]});
+ vm.runInContext(pre+';dashboardOnline=true;globalThis.alerts=attentionItems(trips,Date.parse("2030-12-21T15:15:00Z"));globalThis.form=tripForm();',context);
+ assert.ok(context.alerts.some(x=>x.id==='late'&&x.label.includes('driver not accepted')));
+ assert.ok(context.alerts.some(x=>x.id==='return'&&x.label==='GPS: Signal lost'));
+ assert.ok(context.alerts.some(x=>x.id==='return'&&x.label==='Return boarding incomplete'));
+ assert.ok(context.alerts.some(x=>x.id==='return'&&x.label.includes('return departure has passed')));
+ assert.ok(!context.alerts.some(x=>['fine','ended'].includes(x.id)));
+ assert.match(context.form,/Adventure shuttle/);
+ assert.match(context.form,/Grand Canyon South Rim/);
+ assert.match(context.form,/name="capacity"[^>]*value="5"/);
+});

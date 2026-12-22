@@ -32,6 +32,17 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  await call('/admin/trips',{cookie:admin,body:spec,origin:'https://evil.example',status:403});
  const t=(await call('/admin/trips',{cookie:admin,body:spec,status:201})).json.id;
  const t2=(await call('/admin/trips',{cookie:admin,body:spec,status:201})).json.id;
+ const adventureNames=['Red Rock Canyon','Mount Charleston','Frenchman Mountain','Valley of Fire','Lake Mead','Hoover Dam','Seven Magic Mountains','Gold Strike Hot Springs','Arizona Hot Spring','Hoover Dam & Black Canyon Kayaking','Death Valley National Park','Bryce Canyon National Park','Zion National Park','Grand Canyon West','Grand Canyon South Rim'];
+ await call('/admin/trips',{cookie:admin,body:{...spec,destination:'Hoover Dam & Black Canyon Kayaking'},status:400});
+ await call('/admin/trips',{cookie:admin,body:{...spec,destination:'Invalid Route'},status:400});
+ for(const destination of adventureNames){
+   const a=(await call('/admin/trips',{cookie:admin,body:{...spec,destination,destination_meeting:'Confirmed synthetic meeting point',capacity:5},status:201})).json.id;
+   const trip=(await call('/dashboard',{cookie:admin})).json.trips.find(x=>x.id===a);
+   assert.equal(trip.destination,destination);assert.equal(trip.destination_meeting,'Confirmed synthetic meeting point');assert.equal(trip.capacity,5);assert.equal(trip.started_at,null);
+   await call('/trips/'+a+'/status',{cookie:admin,body:{status:'cancelled'}});
+   assert.ok((await call('/dashboard',{cookie:admin})).json.trips.find(x=>x.id===a).cancelled_at);
+ }
+
  await call('/admin/trips/'+t+'/assign',{cookie:admin,body:{driver_id:d.user.id},status:400});
  await call('/admin/drivers/'+d.user.id+'/approval',{cookie:admin,body:{approved:true}});
  await call('/admin/drivers/'+od.user.id+'/approval',{cookie:admin,body:{approved:true}});
@@ -139,7 +150,11 @@ test('pilot workflow, role isolation, capacity, GPS consent and durable database
  await new Promise(r=>server.close(r));
  server=createApp({dbPath});await start();
  const adminAgain=(await call('/login',{body:{email:'dispatch@example.test',password:'TestOnlyPass!12345'}})).cookie;
- assert.equal((await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t).status,'completed');
+ const completed=(await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t);
+ assert.equal(completed.status,'completed');
+ for(const field of ['assignment_response_at','started_at','arrived_at','return_started_at','completed_at'])assert.ok(Number.isFinite(Date.parse(completed[field])),field);
+ assert.equal(completed.cancelled_at,null);
+ assert.deepEqual(['assignment_response_at','started_at','arrived_at','return_started_at','completed_at'].map(k=>completed[k]).sort(),['assignment_response_at','started_at','arrived_at','return_started_at','completed_at'].map(k=>completed[k]));
  assert.deepEqual((await call('/dashboard',{cookie:adminAgain})).json.trips.find(tr=>tr.id===t).boarding,{confirmed:4,outbound:4,return:4});
  }finally{await new Promise(r=>server.close(r));rmSync(dir,{recursive:true,force:true});}
 });
@@ -152,7 +167,7 @@ test('single branded login, invitation-only registration and protected API',asyn
  const post=(path,b)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  try{
  const health=await fetch(base+'/api/health');
- assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,mode:'staging'});
+ assert.equal(health.status,200);assert.deepEqual(await health.json(),{ok:true,mode:'staging',version:'0.4.0'});
  const page=await fetch(base);assert.equal(page.status,200);assert.equal(page.headers.get('www-authenticate'),null);assert.equal(page.headers.get('referrer-policy'),'strict-origin-when-cross-origin');assert.match(page.headers.get('content-security-policy'),/connect-src 'self' https:\/\/tile\.openstreetmap\.org/);assert.match(await page.text(),/Mountain Dispatch/);
  const me=await fetch(base+'/api/me');assert.deepEqual(await me.json(),{user:null,invitationRequired:true});
  assert.equal((await fetch(base+'/api/dashboard')).status,401);
@@ -205,4 +220,5 @@ test('standalone GPS test needs driver approval and consent, isolates access, ex
   assert.equal((await call('/gps-test/active',admin)).payload.gpsTests.length,0);
  }finally{Date.now=actualNow;await new Promise(r=>server.close(r));}
 });
+
 

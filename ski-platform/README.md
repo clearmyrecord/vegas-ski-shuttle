@@ -50,3 +50,10 @@ The mobile driver view prioritizes live trips, offers, upcoming rides and collap
 Trip changes require connectivity and are never falsely queued as saved offline. GPS retains its existing freshness and explicit consent safeguards; no native background tracking or navigation is provided. Buttons, trip progress, GPS status, and connection warnings are sized for the mobile driver view. Navigation links open Google Maps and transmit the selected destination only when tapped.
 
 New SQLite columns migrate automatically without altering existing trips or reservations on a durable database. Free Render instances remain ephemeral.
+
+
+## Driver and dispatch v0.4
+
+The pilot now supports the three winter routes and all 15 outdoor destinations listed by Vegas Adventure Shuttle. Dispatch can enter the precise destination meeting point (required for kayaking, where an outfitter must confirm the launch/meeting location). The default scheduled vehicle capacity is five passengers, configurable for other approved drivers. Drivers receive on-demand navigation links, with the explicitly entered meeting point taking priority; the return link uses the agreed pickup. Generic destinations are not a substitute for confirmed route access. The map still shows the driver's actual fresh GPS fix, not guessed trailhead coordinates.
+
+The dispatch attention panel highlights departures within one hour or overdue, missing acceptances, incomplete boarding, active trips with missing/stale GPS and overdue return departures. It is a visual operations reminder only, not automatic emergency monitoring or notification. Assignment responses and actual departure, arrival, return and completion/cancellation times are recorded server-side and visible to dispatch and the assigned driver. Existing historic timestamps remain unknown rather than being fabricated. All new columns migrate additively. Pilot only; no payments, notifications, background GPS or commercial bookings.
