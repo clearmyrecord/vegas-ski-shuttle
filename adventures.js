@@ -22,6 +22,7 @@ function updateDestinationAdvisory(){
  date.setCustomValidity(closed?"Hot spring trailhead access closes May 15–September 30. Choose a different date or destination.":"");
  let message="";
  if(isHotSpring) message=closed?"This hiking trail is closed on the selected date. Choose October 1 through May 14 instead. Additional closures may apply.":"Trail access is seasonal: October 1–May 14, subject to weather and park conditions. This is a strenuous, unmaintained hike; check official NPS guidance.";
+ if(dest.value==="Frenchman Mountain") message="This is a difficult, exposed summit hike with no trailhead amenities. Choose cooler conditions, bring adequate water, and check the trail and weather before departure. Transportation only.";
  if(dest.value==="Hoover Dam & Black Canyon Kayaking") message="Dam-base launches require an authorized outfitter and permit. Confirm your tour or rental and meeting point separately; we quote transportation only.";
  advisory.hidden=!message; advisory.textContent=message;
 }
