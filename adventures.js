@@ -13,7 +13,20 @@ document.querySelectorAll(".filter").forEach(button=>button.addEventListener("cl
  document.querySelectorAll(".trip").forEach(card=>{card.hidden=season!=="all"&&!card.dataset.seasons.split(" ").includes(season);if(!card.hidden)count++});
  document.querySelector("#filter-status").textContent=count+(count===1?" destination shown":" destinations shown");
 }));
+const advisory=document.querySelector("#destination-advisory");
+const hotSpringRoutes=new Set(["Gold Strike Hot Springs","Arizona Hot Spring"]);
+function updateDestinationAdvisory(){
+ const isHotSpring=hotSpringRoutes.has(dest.value);
+ const monthDay=date.value.slice(5);
+ const closed=isHotSpring && !!date.value && monthDay>="05-15" && monthDay<="09-30";
+ date.setCustomValidity(closed?"Hot spring trailhead access closes May 15–September 30. Choose a different date or destination.":"");
+ let message="";
+ if(isHotSpring) message=closed?"This hiking trail is closed on the selected date. Choose October 1 through May 14 instead. Additional closures may apply.":"Trail access is seasonal: October 1–May 14, subject to weather and park conditions. This is a strenuous, unmaintained hike; check official NPS guidance.";
+ if(dest.value==="Hoover Dam & Black Canyon Kayaking") message="Dam-base launches require an authorized outfitter and permit. Confirm your tour or rental and meeting point separately; we quote transportation only.";
+ advisory.hidden=!message; advisory.textContent=message;
+}
 function updateSummary(){
+ updateDestinationAdvisory();
  const d=new FormData(form);
  const parts=[d.get("destination"),d.get("date"),d.get("riders"),d.get("pickup"),d.get("media")==="No add-on"?"":d.get("media")].filter(Boolean);
  summary.hidden=!parts.length;
@@ -40,6 +53,7 @@ document.querySelectorAll("[data-media]").forEach(b=>b.addEventListener("click",
 form.addEventListener("focusin",()=>track("booking_form_start"),{once:true});
 document.querySelectorAll(".trip-img img,.memories-image img").forEach(image=>image.addEventListener("error",()=>{image.style.display="none";image.parentElement.classList.add("image-unavailable")}));
 function prepare(){
+ updateDestinationAdvisory();
  const pickupLocation=form.elements.pickup_location;
  pickupLocation.setCustomValidity(pickupLocation.value.trim()?"":"Please enter your hotel or pickup location.");
  if(!form.reportValidity())return null;
