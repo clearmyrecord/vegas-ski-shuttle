@@ -5,7 +5,7 @@ const localToday=new Date();date.min=localToday.getFullYear()+"-"+String(localTo
 const quickDestination=document.querySelector("#quick-destination"),quickBook=document.querySelector("#quick-book"),summary=document.querySelector("#quote-summary"),summaryText=document.querySelector("#quote-summary-text"),mobileBar=document.querySelector("#mobile-booking-bar");
 const track=e=>{if(typeof window.skiAnalyticsTrack==="function")window.skiAnalyticsTrack(e)};
 const params=new URLSearchParams(location.search),rawRef=params.get("ref")||"",ref=/^sv-h(?:0[1-9]|1[0-4])$/i.test(rawRef)?rawRef.toUpperCase():"";
-if(ref){const note=document.querySelector("#ref-note");note.hidden=false;note.textContent="Referral reference: "+ref+" (does not change trip price).";document.querySelectorAll('a[href="/"]').forEach(a=>{a.href="/?ref="+encodeURIComponent(ref)})}
+if(ref){const note=document.querySelector("#ref-note");note.hidden=false;note.textContent="Referral reference: "+ref+" (does not change trip price).";document.querySelectorAll('a[href="/"]').forEach(a=>{a.href="/?ref="+encodeURIComponent(ref)});document.querySelectorAll("[data-golf-page]").forEach(a=>{const url=new URL(a.href,location.href);url.searchParams.set("ref",ref);a.href=url.href;})}
 document.querySelectorAll(".filter").forEach(button=>button.addEventListener("click",()=>{
  const season=button.dataset.filter;
  document.querySelectorAll(".filter").forEach(b=>{const selected=b===button;b.classList.toggle("selected",selected);b.setAttribute("aria-pressed",String(selected))});
@@ -66,6 +66,13 @@ form.addEventListener("input",e=>{if(e.target.name==="pickup_location"||e.target
 if("IntersectionObserver" in window){
  const observer=new IntersectionObserver(([entry])=>{mobileBar.hidden=entry.isIntersecting},{threshold:0});
  observer.observe(document.querySelector("#booking"));
+}
+// Accept only exact existing destination and course choices from landing-page links.
+const requestedDestination=params.get("destination"),requestedCourse=params.get("course");
+if(requestedDestination&&Array.from(dest.options).some(o=>o.value===requestedDestination)){
+ dest.value=requestedDestination;
+ if(quickDestination)quickDestination.value=requestedDestination;
+ if(requestedDestination==="Las Vegas Golf"&&requestedCourse&&Array.from(golfCourse.options).some(o=>o.value===requestedCourse))golfCourse.value=requestedCourse;
 }
 updateSummary();
 document.querySelectorAll("[data-media]").forEach(b=>b.addEventListener("click",()=>{media.value=b.dataset.media;updateSummary();location.hash="booking";media.focus({preventScroll:true});track("booking_cta_click")}));
