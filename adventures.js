@@ -24,6 +24,11 @@ function updateDestinationAdvisory(){
  if(isHotSpring) message=closed?"This hiking trail is closed on the selected date. Choose October 1 through May 14 instead. Additional closures may apply.":"Trail access is seasonal: October 1–May 14, subject to weather and park conditions. This is a strenuous, unmaintained hike; check official NPS guidance.";
  if(dest.value==="Frenchman Mountain") message="This is a difficult, exposed summit hike with no trailhead amenities. Choose cooler conditions, bring adequate water, and check the trail and weather before departure. Transportation only.";
  if(dest.value==="Hoover Dam & Black Canyon Kayaking") message="Dam-base launches require an authorized outfitter and permit. Confirm your tour or rental and meeting point separately; we quote transportation only.";
+ if(dest.value==="Death Valley National Park") message="Cool-season sightseeing is recommended. Extreme heat can make low-elevation hikes dangerous; check NPS weather, road closures and conditions. Route availability and timing will be confirmed before booking.";
+ if(dest.value==="Bryce Canyon National Park") message="Extended-distance itinerary: timing and availability must be confirmed. Check high-elevation weather, trail conditions and shuttle service; park admission is separate.";
+ if(dest.value==="Zion National Park") message="Extended-distance itinerary. During shuttle season, private vehicles cannot use Zion Canyon Scenic Drive; park shuttle, admission and any required hiking permits are arranged separately. Check current conditions.";
+ if(dest.value==="Grand Canyon West") message="Grand Canyon West is a Hualapai-operated destination, separate from Grand Canyon National Park. Venue admission, Skywalk and on-site shuttle arrangements are separate from our transportation quote.";
+ if(dest.value==="Grand Canyon South Rim") message="The South Rim requires a longer-distance itinerary. We'll review travel time, availability, road conditions and preferred stops before quoting. Park admission and any overnight accommodations are separate.";
  advisory.hidden=!message; advisory.textContent=message;
 }
 function updateSummary(){
