@@ -43,7 +43,7 @@ const updateEstimate = () => {
  if(dest === 'Lee Canyon') {
   const base = tripPrice(riders);
   const total = base + media.price;
-  rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 4 PEOPLE</span><strong>${formatMoney(total)} <small>estimated total for ${riders} passenger${riders===1?'':'s'} · ${formatMoney(base)} shuttle${addonLabel}</small></strong>`;
+  rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 5 PASSENGERS</span><strong>${formatMoney(total)} <small>estimated total for ${riders} passenger${riders===1?'':'s'} · ${formatMoney(base)} shuttle${addonLabel}</small></strong>`;
  } else {
   rateEstimate.innerHTML = `<span>${dest.toUpperCase()} · LONGER-DISTANCE TRIP</span><strong>REQUEST A CUSTOM QUOTE<small>${media.price ? ' · plus ' + formatMoney(media.price) + ' ' + media.name + ' (per group)' : ''}</small></strong>`;
  }
@@ -130,6 +130,7 @@ function validateBooking(){
   const el=$(id);
   if(!el.value.trim() || !el.checkValidity()) return reject(el,message);
  }
+ if (!Number.isInteger(Number($('riders').value)) || Number($('riders').value)<1 || Number($('riders').value)>5) return reject($('riders'),'Choose from one to five passengers.');
  const phone=$('phone'), phoneDigits=phone.value.replace(/\D/g,'');
  if (!/^[+]?[-0-9 ().]+$/.test(phone.value.trim()) || phoneDigits.length<7 || phoneDigits.length>15) return reject(phone,'Enter a valid phone number, including country code if applicable.');
  if ($('tripDate').value < dateMin) return reject($('tripDate'),'Please select a future winter travel date.');

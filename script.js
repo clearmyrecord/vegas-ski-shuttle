@@ -34,7 +34,7 @@ const updateEstimate = () => {
  const dest = $('destination').value, riders = Number($('riders').value);
  if(dest === 'Lee Canyon') {
  const total = tripPrice(riders);
- rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 4 PEOPLE</span><strong>$${total.toLocaleString('en-US')} <small>total for ${riders} passenger${riders===1?'':'s'} · $299 includes up to 2, +$50 each additional</small></strong>`;
+ rateEstimate.innerHTML = `<span>LEE CANYON · ROUND TRIP · MAX 5 PASSENGERS</span><strong>$${total.toLocaleString('en-US')} <small>total for ${riders} passenger${riders===1?'':'s'} · $299 includes up to 2, +$50 each additional</small></strong>`;
  } else {
  rateEstimate.innerHTML = `<span>${dest.toUpperCase()} · LONGER-DISTANCE TRIP</span><strong>REQUEST A CUSTOM QUOTE</strong>`;
  }
