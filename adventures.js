@@ -29,6 +29,9 @@ function updateDestinationAdvisory(){
  if(dest.value==="Zion National Park") message="Extended-distance itinerary. During shuttle season, private vehicles cannot use Zion Canyon Scenic Drive; park shuttle, admission and any required hiking permits are arranged separately. Check current conditions.";
  if(dest.value==="Grand Canyon West") message="Grand Canyon West is a Hualapai-operated destination, separate from Grand Canyon National Park. Venue admission, Skywalk and on-site shuttle arrangements are separate from our transportation quote.";
  if(dest.value==="Grand Canyon South Rim") message="The South Rim requires a longer-distance itinerary. We'll review travel time, availability, road conditions and preferred stops before quoting. Park admission and any overnight accommodations are separate.";
+ if(dest.value==="Las Vegas Golf") message="Golf transportation only. Please include your preferred golf course, tee time, number of golf bags and desired return time in Additional details. Tee times, green fees, cart fees and rentals are arranged separately; we’ll confirm gear capacity and trip timing before booking.";
+ const details=form.elements.details;
+ details.placeholder=dest.value==="Las Vegas Golf"?"Golf course name, tee time, number of golf bags, desired return time, other requests":"Preferred timing, additional stops, accessibility needs, luggage or activity plans";
  advisory.hidden=!message; advisory.textContent=message;
 }
 function updateSummary(){
