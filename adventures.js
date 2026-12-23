@@ -5,7 +5,7 @@ const localToday=new Date();date.min=localToday.getFullYear()+"-"+String(localTo
 const quickDestination=document.querySelector("#quick-destination"),quickBook=document.querySelector("#quick-book"),summary=document.querySelector("#quote-summary"),summaryText=document.querySelector("#quote-summary-text"),mobileBar=document.querySelector("#mobile-booking-bar");
 const track=e=>{if(typeof window.skiAnalyticsTrack==="function")window.skiAnalyticsTrack(e)};
 const params=new URLSearchParams(location.search),rawRef=params.get("ref")||"",ref=/^sv-h(?:0[1-9]|1[0-4])$/i.test(rawRef)?rawRef.toUpperCase():"";
-if(ref){const note=document.querySelector("#ref-note");note.hidden=false;note.textContent="Referral reference: "+ref+" (does not change trip price).";document.querySelectorAll('a[href="/"]').forEach(a=>{a.href="/?ref="+encodeURIComponent(ref)});document.querySelectorAll("[data-golf-page]").forEach(a=>{const url=new URL(a.href,location.href);url.searchParams.set("ref",ref);a.href=url.href;})}
+if(ref){const note=document.querySelector("#ref-note");note.hidden=false;note.textContent="Referral reference: "+ref+" (does not change trip price).";document.querySelectorAll('a[href="/"]').forEach(a=>{a.href="/?ref="+encodeURIComponent(ref)});document.querySelectorAll("[data-golf-page],[data-destination-page]").forEach(a=>{const url=new URL(a.href,location.href);url.searchParams.set("ref",ref);a.href=url.href;})}
 document.querySelectorAll(".filter").forEach(button=>button.addEventListener("click",()=>{
  const season=button.dataset.filter;
  document.querySelectorAll(".filter").forEach(b=>{const selected=b===button;b.classList.toggle("selected",selected);b.setAttribute("aria-pressed",String(selected))});
