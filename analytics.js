@@ -5,6 +5,64 @@
   var key = "ski_analytics_preference_v1";
   var choice = null, started = false;
   try { choice = localStorage.getItem(key); } catch (_) {}
+  /* Operational inquiry ID + optional, coarse acquisition source; never sent to GA. */
+  var attributionKey = "ski_attribution_session_v1";
+  var inquiryId = "";
+  var knownSources = ["Hotel referral","Google organic","Google paid","ChatGPT","Bing organic","Bing paid","Social","Email","Other referral","Other campaign","Direct","Unknown"];
+  function detectSource() {
+    var p = new URLSearchParams(location.search);
+    var source = (p.get("utm_source") || "").toLowerCase();
+    var medium = (p.get("utm_medium") || "").toLowerCase();
+    var paid = /^(cpc|ppc|paid|paidsearch|paid_search|paid-social|paid_social)$/.test(medium);
+    if (/^sv-h(?:0[1-9]|1[0-4])$/i.test(p.get("ref") || "")) return "Hotel referral";
+    if (p.has("gclid") || p.has("gbraid") || p.has("wbraid")) return "Google paid";
+    if (source === "google") return paid ? "Google paid" : medium === "organic" ? "Google organic" : "Other campaign";
+    if (source === "bing" || source === "microsoft") return paid ? "Bing paid" : medium === "organic" ? "Bing organic" : "Other campaign";
+    if (/^(chatgpt|chatgpt\.com|openai)$/.test(source)) return "ChatGPT";
+    if (/^(facebook|instagram|meta|tiktok|reddit|linkedin|x|twitter)$/.test(source) || /^(social|organic_social|paid_social)$/.test(medium)) return "Social";
+    if (medium === "email") return "Email";
+    if (source || medium || p.has("utm_campaign")) return "Other campaign";
+    if (document.referrer) {
+      try {
+        var r = new URL(document.referrer);
+        if (r.origin === location.origin) return null;
+        var h = r.hostname.toLowerCase();
+        if (h === "chatgpt.com" || h.endsWith(".chatgpt.com") || h === "chat.openai.com") return "ChatGPT";
+        if (/^(?:www\.)?google\.[a-z.]+$/.test(h)) return "Google organic";
+        if (h === "bing.com" || h.endsWith(".bing.com")) return "Bing organic";
+        if (/(^|\.)(facebook\.com|instagram\.com|tiktok\.com|reddit\.com|linkedin\.com|x\.com|twitter\.com)$/.test(h)) return "Social";
+        return "Other referral";
+      } catch (_) { return "Unknown"; }
+    }
+    return "Direct";
+  }
+  function acquisition() {
+    if (choice !== "allow") return "Unknown";
+    var prior = null, now = Date.now();
+    try { prior = JSON.parse(sessionStorage.getItem(attributionKey) || "null"); } catch (_) {}
+    var valid = prior && knownSources.indexOf(prior.source) !== -1 && now - prior.stamp >= 0 && now - prior.stamp < 30 * 60 * 1000;
+    var fresh = detectSource();
+    // Internal navigation and direct reloads retain the recent session source.
+    var source = fresh && fresh !== "Direct" ? fresh : valid ? prior.source : fresh || "Unknown";
+    try { sessionStorage.setItem(attributionKey, JSON.stringify({source:source,stamp:now})); } catch (_) {}
+    return source;
+  }
+  function getInquiryId() {
+    if (!inquiryId) {
+      var bytes = new Uint8Array(8);
+      if (window.crypto && typeof window.crypto.getRandomValues === "function") window.crypto.getRandomValues(bytes);
+      else for (var i=0;i<bytes.length;i++) bytes[i] = Math.floor(Math.random()*256);
+      inquiryId = "SV-" + Array.from(bytes,function(b){return b.toString(16).padStart(2,"0");}).join("").toUpperCase();
+    }
+    return inquiryId;
+  }
+  // A changed inquiry is a new operational record; opening multiple delivery drafts for the same form reuses its ID.
+  document.addEventListener("input",function(e){ if(e.target && e.target.closest && e.target.closest("#bookingForm, #adventure-form")) inquiryId = ""; },true);
+  document.addEventListener("change",function(e){ if(e.target && e.target.closest && e.target.closest("#bookingForm, #adventure-form")) inquiryId = ""; },true);
+  window.skiBookingAttribution = function (hotelRef) {
+    var source = /^sv-h(?:0[1-9]|1[0-4])$/i.test(hotelRef || "") ? "Hotel referral" : acquisition();
+    return "Inquiry reference: " + getInquiryId() + "\nWebsite source: " + source;
+  };
   function remember(value) {
     choice = value;
     try { localStorage.setItem(key, value); } catch (_) {}
@@ -19,6 +77,7 @@
     return u.href;
   }
   function start() {
+    acquisition();
     if (started) { window["ga-disable-" + id] = false; window.gtag("consent","update",{analytics_storage:"granted"}); return; }
     started = true;
     window["ga-disable-" + id] = false;
@@ -35,6 +94,7 @@
     document.head.appendChild(script);
   }
   function stop() {
+    try { sessionStorage.removeItem(attributionKey); } catch (_) {}
     window["ga-disable-" + id] = true;
     if (started && window.gtag) window.gtag("consent","update",{analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
     document.cookie.split(";").forEach(function (c) {
@@ -59,7 +119,7 @@
     panel.style.cssText = "box-sizing:border-box;position:fixed;z-index:10000;bottom:12px;left:12px;right:12px;max-width:540px;margin:0 auto;padding:16px;background:#fff;color:#111;border:1px solid #777;border-radius:12px;box-shadow:0 4px 20px #0004;font:14px/1.45 system-ui,sans-serif;";
     var text = document.createElement("p");
     text.style.cssText = "margin:0 0 12px;color:#111;";
-    text.textContent = "Optional analytics helps us understand visits and improve Ski.Vegas. Your booking form contents are not sent to Google Analytics.";
+    text.textContent = "Optional analytics helps us understand visits and improve Ski.Vegas. Your booking form contents are not sent to Google Analytics. If you allow analytics, a broad traffic-source label may also appear in booking messages you choose to send.";
     panel.appendChild(text);
     var privacy = document.createElement("a");
     privacy.href = "/privacy.html"; privacy.textContent = "Privacy notice";
