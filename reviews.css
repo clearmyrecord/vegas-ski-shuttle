@@ -1,1 +1,70 @@
-/* Ski.Vegas review styles */
+/* Five-star customer feedback page and homepage invitation. */
+.review-site-header{background:var(--night)}
+.review-nav-inner{min-height:82px;display:flex;align-items:center;justify-content:space-between;gap:22px}
+.review-nav-actions{display:flex;align-items:center;gap:22px}
+.review-home-link{font:800 11px "Outfit",Arial,sans-serif;letter-spacing:.08em;color:#c6d2dc}
+.review-hero{padding:82px 0 72px;background:var(--ice)}
+.review-hero .container{max-width:1010px}
+.review-hero h1{font-size:clamp(48px,7vw,86px);line-height:.96;letter-spacing:-.07em;font-weight:900;margin:20px 0 22px}
+.review-hero h1 span{color:var(--orange)}
+.review-hero>div>p{max-width:720px;font-size:17px;line-height:1.75;color:#4d606b;margin:0}
+.review-callout{max-width:760px;margin-top:26px;padding:15px 18px;background:#fff;border-left:4px solid var(--orange);font-size:14px;line-height:1.65;color:#435561}
+.review-content{padding:68px 0 94px;background:var(--off)}
+.review-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr);gap:24px;align-items:start}
+.review-form-card{padding:clamp(22px,4vw,38px);background:#fff;border:1px solid #d9e1e2;box-shadow:0 14px 40px #1023310c}
+.review-form-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:24px}
+.review-kicker{font:800 10px "Outfit",Arial,sans-serif;letter-spacing:.16em;color:#73838c}
+.review-form-heading h2{font-size:clamp(30px,4vw,44px);line-height:1;letter-spacing:-.05em;margin:9px 0 0;color:var(--night)}
+.review-form-mark{display:grid;place-items:center;width:50px;height:50px;background:#fff3dc;color:#f1a527;font-size:28px}
+.review-rating{margin:0 0 22px;padding:0;border:0}
+.review-rating legend,.review-field{font:800 11px "Outfit",Arial,sans-serif;letter-spacing:.07em;color:#263b4a}
+.review-rating legend span,.review-field>span:not(.review-hint){color:#db583e}
+.review-star-picker{display:flex;align-items:center;gap:7px;margin:10px 0 2px}
+.review-star-choice{position:relative;display:inline-grid;place-items:center;min-width:42px;min-height:46px;cursor:pointer}
+.review-star-choice input{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+.review-star-choice>span{font-size:38px;line-height:1;color:#c8d1d7;transition:color .14s,transform .14s}
+.review-star-choice.is-selected>span{color:#efa72d}
+.review-star-choice:hover>span{transform:translateY(-2px)}
+.review-star-choice input:focus-visible+span{outline:3px solid #2389bb;outline-offset:4px}
+.review-hint{display:block;margin:5px 0 0;color:#73838c;font:500 12px/1.5 "DM Sans",Arial,sans-serif;letter-spacing:0}
+.review-field{display:flex;flex-direction:column;gap:8px;margin:0 0 20px}
+.review-field small{font:600 11px "DM Sans",Arial,sans-serif;letter-spacing:0;color:#7a8991}
+.review-field input,.review-field textarea{width:100%;min-height:48px;padding:12px 13px;border:1px solid #cbd6da;background:#fff;color:var(--ink);font:500 15px/1.5 "DM Sans",Arial,sans-serif;letter-spacing:0;resize:vertical}
+.review-field textarea{min-height:135px}
+.review-field-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.review-consent{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start;margin:2px 0 14px;color:#465964;font:500 13px/1.6 "DM Sans",Arial,sans-serif}
+.review-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--orange)}
+.review-privacy-note{margin:0 0 18px;color:#71808a;font-size:12px;line-height:1.6}
+.review-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.review-actions button{min-height:50px;padding:12px 14px;border:1px solid var(--night);font:800 11px/1.35 "Outfit",Arial,sans-serif;letter-spacing:.04em;text-align:center}
+.review-submit{background:var(--orange);color:var(--night)}.review-text{background:var(--night);color:#fff}
+.review-copy{grid-column:1/-1;background:#fff;color:var(--night)}
+.review-status{min-height:22px;margin:14px 0 0;color:#526672;font-size:12px;line-height:1.6}
+.review-side{padding:30px;background:var(--night2);color:#fff}
+.review-side h2{font-size:clamp(31px,4.1vw,46px);line-height:1;letter-spacing:-.055em;margin:18px 0}
+.review-side-copy{color:#bbc8d0;font-size:14px;line-height:1.7}
+.published-review-list{margin-top:27px;padding-top:22px;border-top:1px solid #ffffff2b}
+.published-review-heading{display:flex;justify-content:space-between;gap:10px;color:#dce5ea;font:800 9px "Outfit",Arial,sans-serif;letter-spacing:.12em}
+.published-review-stars,.review-empty-stars{color:#f3aa32;letter-spacing:.12em}
+.review-empty{margin-top:15px;padding:19px;background:#ffffff0d;border:1px solid #ffffff20}
+.review-empty-stars{font-size:22px}.review-empty h3{margin:10px 0 7px;font-size:18px}
+.review-empty p{margin:0;color:#bdc9d1;font-size:12px;line-height:1.6}
+.review-side-link{display:inline-flex;gap:14px;margin-top:24px;color:#fff;font:800 10px "Outfit",Arial,sans-serif;letter-spacing:.08em}
+.review-invite{padding:51px 0;background:var(--night2);color:#fff}
+.review-invite-inner{display:flex;align-items:center;justify-content:space-between;gap:34px}
+.review-invite-copy{max-width:740px}.review-invite h2{font-size:clamp(34px,4.3vw,56px);line-height:.98;letter-spacing:-.06em;margin:15px 0 12px}
+.review-invite p{max-width:650px;margin:0;color:#becbd3;font-size:14px;line-height:1.7}
+.review-invite-cta{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:56px;padding:15px 20px;background:var(--orange);color:var(--night);font:900 11px "Outfit",Arial,sans-serif;letter-spacing:.05em;white-space:nowrap}
+.booking-review-link{margin:19px 0 0}
+.booking-review-link a{color:#d7e4eb;font:700 12px/1.6 "DM Sans",Arial,sans-serif;text-decoration:underline;text-decoration-color:var(--orange);text-underline-offset:4px}
+.review-nav-actions .nav-cta{margin:0}
+.review-footer .footer-bottom{gap:18px}.review-footer .footer-bottom>div{display:flex;gap:18px;flex-wrap:wrap}
+@media(max-width:850px){.review-grid{grid-template-columns:1fr}.review-hero{padding:64px 0 58px}}
+@media(max-width:620px){
+.review-nav-inner{min-height:72px;gap:12px}.review-nav-actions{gap:12px}.review-home-link{font-size:9px}.review-nav-actions .nav-cta{gap:8px;padding:12px 10px;font-size:9px}
+.review-hero{padding:55px 0 48px}.review-hero h1{font-size:clamp(42px,12vw,64px)}.review-hero>div>p{font-size:15px}
+.review-content{padding:42px 0 62px}.review-form-card,.review-side{padding:22px 18px}
+.review-field-row,.review-actions{grid-template-columns:1fr}.review-star-choice{min-width:38px}.review-star-choice>span{font-size:35px}.review-copy{grid-column:auto}
+.review-invite{padding:39px 0}.review-invite-inner{display:block}.review-invite-cta{margin-top:23px}
+.review-footer .footer-bottom{display:flex;flex-direction:column;align-items:flex-start}
+}
