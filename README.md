@@ -7,6 +7,7 @@ A complete lightweight responsive static website for ski.vegas.
 - `index.html` — fully redesigned conversion-focused single-page website with Lee Canyon and custom destinations.
 - `style.css` — responsive styles for mobile, tablet, and desktop.
 - `script.js` — mobile navigation; trip quote estimates; date validation; availability inquiry prepared in visitor's email app; copy-message fallback.
+- `reviews.html`, `reviews.css`, `reviews.js` — accessible 1–5-star feedback form with email, text and copy options; reviews are manually published only with customer permission.
 - `privacy.html`, `terms.html` — transparent starter notices for a pre-booking inquiry site (review for legal and business accuracy before publishing).
 - `assets/favicon.svg` — original vector logo mark.
 - `sitemap.xml`, `robots.txt` — SEO basics.
