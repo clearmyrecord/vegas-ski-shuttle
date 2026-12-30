@@ -60,3 +60,7 @@
  .destination-close{padding-block:34px}
  .destination-landing .destination-lead{font-size:16px}
 }
+
+
+/* Private day-trip starting rates */
+.destination-landing .destination-rate,.destination-landing .route-rate,.destination-landing .rim-rate{display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;margin:14px 0 18px;padding:12px 15px;border:1px solid #c8d7c1;border-radius:10px;background:#e9eddf;color:var(--forest);font-size:15px;line-height:1.45}.destination-landing .destination-rate strong,.destination-landing .route-rate strong,.destination-landing .rim-rate strong{font-family:var(--head);font-size:20px;font-weight:900;color:var(--forest)}.destination-landing .destination-rate span,.destination-landing .route-rate span,.destination-landing .rim-rate span{font-size:14px;color:var(--muted);font-weight:600}.destination-landing .golf-banner-copy>.destination-rate{max-width:610px;margin:15px 0 18px;color:var(--forest)}.destination-landing .golf-banner-copy>.route-rate{max-width:610px;margin:0 0 18px;color:var(--forest)}.destination-landing .rim-copy .rim-rate{margin:12px 0 15px}.destination-landing .golf-course .course-rate{margin:12px 0 16px}
