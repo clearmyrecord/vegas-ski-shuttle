@@ -1,14 +1,14 @@
 {
   "source": "https://www.leecanyonlv.com/weather/",
-  "checked_at": "2027-01-01T07:01:07+00:00",
+  "checked_at": "2027-01-01T19:55:19+00:00",
   "season": "Winter ski and snowboard operations",
   "lifts_open": 6,
   "lifts_total": 7,
   "trails_open": 34,
   "trails_total": 34,
-  "ski_base_inches": 14.0,
-  "snowfall_24h_inches": 1.0,
-  "snowfall_48h_inches": 1.0,
-  "season_total_inches": 60.0,
+  "ski_base_inches": 26.0,
+  "snowfall_24h_inches": 10.0,
+  "snowfall_48h_inches": 11.0,
+  "season_total_inches": 70.0,
   "note": "Official resort snow report. Missing measurements are not reported."
 }
